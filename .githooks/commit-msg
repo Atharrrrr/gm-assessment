@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# No AI co-author or attribution trailers (AGENTS.md §6).
+grep -qiE '^co-authored-by:.*(claude|anthropic|noreply@anthropic)|generated with \[?claude' "$1" && { echo "commit-msg: remove AI attribution"; exit 1; }
+exit 0
