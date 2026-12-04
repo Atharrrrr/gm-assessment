@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Scan the full tree of every ref being pushed; also list files for review.
+root="$(git rev-parse --show-toplevel)"; z=0000000000000000000000000000000000000000
+while read -r lref lsha rref rsha; do
+  [ "$lsha" = "$z" ] && continue
+  echo "pre-push: $lref -> $rref, files:"; git ls-tree -r --name-only "$lsha" | sed 's/^/  /'
+  bash "$root/.githooks/scan-secrets.sh" tree "$lsha" || exit 1
+done
