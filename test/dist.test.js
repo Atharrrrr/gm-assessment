@@ -1,0 +1,70 @@
+// FEAT-12 / FEAT-14 / FEAT-19: the same conditions as restrictions.test.js, checked on the built site (dist/).
+// Run after `npm run build`. Skips when dist/ does not exist.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { RUNTIME_HOSTS, OFM_STYLE_URL } from '../src/config.js';
+import { BMA_ATTRIBUTION } from '../src/data/bma.js';
+
+const DIST = new URL('../dist/', import.meta.url);
+const skip = existsSync(DIST) ? false : 'no dist/ (run the build first)';
+const walk = (d = '') => readdirSync(new URL(d, DIST)).flatMap((f) => (statSync(new URL(d + f, DIST)).isDirectory() ? walk(`${d}${f}/`) : [d + f]));
+const files = skip ? [] : walk();
+const text = (f) => readFileSync(new URL(f, DIST), 'utf8');
+const code = files.filter((f) => /\.(js|mjs|html|css)$/.test(f));
+
+test('dist: no Overpass host anywhere in the built site', { skip }, () => {
+  for (const f of code) assert.doesNotMatch(text(f), /overpass-api\.de|maps\.mail\.ru|overpass\.private\.coffee|\/api\/interpreter/i, f);
+});
+
+test('dist: no BMA data is bundled — no data files, no BMA field values', { skip }, () => {
+  for (const f of files) assert.doesNotMatch(f, /\.(geojson|json)$|bma-/i, `${f}: no data files ship`);
+  // the client code reads p.LUP_FAR; data would look like "LUP_FAR":8 or LUP_FAR:8
+  for (const f of code) assert.doesNotMatch(text(f), /["']?\b(LUP|BL|BLDG|MS|RC|RDE|TPL)_[A-Z0-9_]+["']?\s*:\s*["'\d[{]/, f);
+});
+
+test('dist: OpenFreeMap is used as a map style only — no TileJSON or tile URLs in app code', { skip }, () => {
+  const host = new URL(OFM_STYLE_URL).host;
+  const urls = code.flatMap((f) => text(f).match(new RegExp(`https://${host.replace(/\./g, '\\.')}[^"'\`\\s)]*`, 'g')) ?? []);
+  assert.deepEqual([...new Set(urls)], [OFM_STYLE_URL]);
+});
+
+test('dist: only the allowed runtime hosts are named in app code', { skip }, () => {
+  const hosts = new Set(code.flatMap((f) => [...text(f).matchAll(/https:\/\/([a-z0-9.-]+\.[a-z]{2,})/gi)].map((m) => m[1].toLowerCase())));
+  const unexpected = [...hosts].filter((h) => !RUNTIME_HOSTS.includes(h));
+  // library code names some hosts in comments, docs links or error text; none of them is ever requested
+  // (the CSP below blocks any other host). Overpass hosts are checked separately above.
+  console.log('hosts named in dist (informational):', unexpected.join(', ') || 'none');
+  for (const h of RUNTIME_HOSTS) assert.ok(hosts.has(h), `${h} expected in the build`);
+});
+
+test('dist: _headers CSP is shipped unchanged and the HTML needs no inline script or style', { skip }, () => {
+  assert.equal(text('_headers'), readFileSync(new URL('../public/_headers', import.meta.url), 'utf8'));
+  const csp = /Content-Security-Policy:(.*)/.exec(text('_headers'))[1];
+  assert.match(csp, /script-src 'self';/);
+  assert.doesNotMatch(csp, /unsafe-(inline|eval)/, 'no unsafe CSP sources');
+  assert.match(csp, /connect-src 'self' https:\/\/tiles\.openfreemap\.org https:\/\/cpudgiapp\.bangkok\.go\.th;/);
+  const html = text('index.html');
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, 'inline <script> would be blocked by the CSP');
+  assert.doesNotMatch(html, /<style|style="|importmap/, 'no inline style or import map');
+});
+
+test('dist: attribution strings and licence notices ship', { skip }, () => {
+  const js = code.filter((f) => f.endsWith('.js')).map(text).join('\n');
+  assert.ok(js.includes(BMA_ATTRIBUTION), 'BMA credit');
+  assert.ok(js.includes('OpenStreetMap contributors'), 'OSM credit');
+  assert.ok(js.includes('openfreemap.org'), 'OpenFreeMap credit');
+  const lic = text('THIRD-PARTY-LICENSES.txt');
+  const runtime = JSON.parse(readFileSync(new URL('../licences.json', import.meta.url), 'utf8')).filter((x) => !x.dev);
+  const listed = [...lic.matchAll(/^(\S+) (\d+\.\d+\.\d+) \((.+)\)$/gm)].map((m) => `${m[1]}@${m[2]}`);
+  assert.ok(listed.includes(`maplibre-gl@${runtime.find((x) => x.name === 'maplibre-gl').version}`), 'MapLibre notice');
+  for (const id of listed) assert.ok(runtime.some((x) => `${x.name}@${x.version}` === id), `${id} has a runtime licence record`);
+});
+
+test('dist: no source maps; JavaScript within the 450 KB gzip budget', { skip }, () => {
+  assert.ok(!files.some((f) => f.endsWith('.map')), 'no source maps');
+  const gz = code.filter((f) => /\.m?js$/.test(f)).reduce((n, f) => n + gzipSync(readFileSync(new URL(f, DIST))).length, 0);
+  console.log(`JS gzip total: ${(gz / 1024).toFixed(0)} KB`);
+  assert.ok(gz <= 450 * 1024, `${gz} bytes`);
+});

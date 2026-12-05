@@ -1,0 +1,26 @@
+{
+  "name": "gm-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Bangkok buildable-envelope tool (production scaffold)",
+  "type": "module",
+  "scripts": {
+    "vendor": "sh scripts/vendor.sh",
+    "typecheck": "node_modules/@typescript/typescript-linux-x64/lib/tsc -p tsconfig.json",
+    "build": "node node_modules/vite/bin/vite.js build",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "maplibre-gl": "6.21.0",
+    "three": "0.187.0",
+    "polygon-clipping": "0.15.7",
+    "polylabel": "2.1.0",
+    "terra-draw": "1.40.0",
+    "terra-draw-maplibre-gl-adapter": "1.5.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.1",
+    "typescript": "7.0.2"
+  },
+  "engines": { "node": ">=22.12" }
+}

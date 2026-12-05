@@ -3,3 +3,9 @@ dist/
 .env*
 *.log
 .DS_Store
+.code-review-graph/
+.claude/
+.mcp.json
+# BMA GIS data: licence unknown; never commit or bundle it
+test/fixtures/
+**/bma-*.json
