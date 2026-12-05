@@ -31,10 +31,17 @@ export interface RuleRow { id: string; nameEn: string; nameTh: string; value: nu
                     applies: boolean; note?: string }
 
 export interface Band { z0: number; z1: number; setbacks: number[] }        // per edge, metres
-export interface Solid { regime: 'low' | 'high'; base: MultiPoly; z0: number;
-                  top: { poly: MultiPoly; z: number | 'plane' }[] }
+/** Road plane (art 49): d(p) = nx*x + ny*y + c is the distance to the far road line; height limit z = 2*d(p). */
+export interface PlaneLine { nx: number; ny: number; c: number }
+/** One prism of the envelope: base `poly` from z0 up to a flat top at `top`, or up to the road plane (top = 'plane',
+ *  only where z0 <= 2d <= z1 inside poly, so the sloped top never leaves the band). */
+export interface Solid { band: number; poly: MultiPoly; z0: number; z1: number; top: number | 'plane' }
+/** One storey of floor-area capacity inside the envelope (FAR fill). */
+export interface Slice { index: number; z0: number; z1: number; plate: MultiPoly; area: number }
 export interface Envelope { regime: 'low' | 'high'; allowed: boolean; reason?: string;
-                     bands: Band[]; solids: Solid[]; farLineZ?: number; gfaMax: number; hDisplay: number }
+                     bands: Band[]; solids: Solid[]; plane: PlaneLine | null;
+                     slices: Slice[]; farLineZ?: number; gfaMax: number; hDisplay: number;
+                     warnings: { code: string; text: string }[] }
 
 export interface Floor { index: number; z0: number; z1: number; plate: MultiPoly; area: number;
                   use: 'residential' | 'office' | 'hotel' | 'parking' | 'lobby' | 'basement'; inFar: boolean }
@@ -50,7 +57,8 @@ export interface PlanLayout { floorIndex: number; rooms: { kind: 'unit' | 'corri
 
 export interface Result {
   ok: true; inputsHash: string; ruleSetVersion: string;
-  site: { area: number; areaRai: number; perimeter: number; edges: { length: number; kind: string }[] };
+  site: { origin: LngLat; ring: Ring; area: number; areaRai: number; perimeter: number;
+          edges: { length: number; kind: string; src: number }[]; roadEdges: number[]; frontageM: number };
   rules: RuleRow[]; envelopes: Envelope[]; designs: Design[];
   warnings: { code: string; text: string }[]; timings: Record<string, number>;
 }
