@@ -214,7 +214,7 @@ fieldset.card legend{float:left;width:100%}fieldset.card legend+*{clear:both}
 .cmp .bar{display:block;height:4px;border-radius:2px;margin-top:6px;transition:width var(--t-med) var(--ease)}
 .bar-A{background:var(--scene-design-a)}.bar-B{background:var(--scene-design-b)}
 .cmp .sw{margin-right:6px}
-.cmp-scroll{overflow-x:auto}.cmp-scroll .cmp tbody th{min-width:7.5em}.cmp-scroll:focus-visible{outline:2px solid var(--focus,currentColor);outline-offset:2px}
+.cmp-scroll{overflow-x:auto}.cmp-scroll .cmp tbody th{min-width:6em}.cmp-scroll:focus-visible{outline:2px solid var(--focus,currentColor);outline-offset:2px}
 .says-card{background:var(--accent-soft);border-color:transparent;box-shadow:none}
 .says{margin:0}
 .sumrow{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-3)}
