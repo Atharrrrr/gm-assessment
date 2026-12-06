@@ -1,0 +1,10 @@
+/* FEAT-01: the real map sits in the canvas, under the 3D and plan layers. */
+#map{position:absolute;inset:0;width:100%;height:100%}
+#map[hidden]{display:none}
+#map.drawing canvas{cursor:crosshair}
+.canvas .maplibregl-ctrl-top-right{top:var(--s-3);right:var(--s-3)}
+.canvas.has-tools .maplibregl-ctrl-top-right{top:auto;bottom:var(--s-3)}
+.maplibregl-ctrl-attrib{font-size:11px}
+.vtable input[type=number]{width:100%;min-width:8ch}
+.sched tr.muted th,.sched tr.muted td{color:var(--muted);font-weight:400}
+.checklist li.info .ck{color:var(--info)}

@@ -46,9 +46,12 @@ describe('FEAT-09 checker', () => {
   const base = setup(rect(40, 60), 12, 'condo'), lo = setup(rect(40, 60), 8, 'condo'), hi = setup(rect(80, 100), 30, 'office');
   const A = base.designs[0], B = base.designs[1];
   const scaled = (d, k) => {
-    const x = clone(d), f = x.floors.filter((q) => q.index >= 0).sort((a, b) => b.area - a.area)[0];
-    const pts = f.plate[0][0], cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-    f.plate = f.plate.map((poly) => poly.map((r) => r.map(([px, py]) => [cx + (px - cx) * k, cy + (py - cy) * k])));
+    // every above-ground floor: the binding floor can be any of them (low-rise B sits inside the upper-band setbacks)
+    const x = clone(d);
+    for (const f of x.floors.filter((q) => q.index >= 0)) {
+      const pts = f.plate[0][0], cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      f.plate = f.plate.map((poly) => poly.map((r) => r.map(([px, py]) => [cx + (px - cx) * k, cy + (py - cy) * k])));
+    }
     return x;
   };
 
@@ -58,6 +61,10 @@ describe('FEAT-09 checker', () => {
       const hit = bad.find((x) => /^R-(SB|PLANE|CLEAR)/.test(x.ruleId));
       assert.ok(hit && /floor \d+/.test(hit.where), `${d.key} ${d.regime}: ${JSON.stringify(bad.map((x) => x.ruleId))}`);
     }
+  });
+  it('low-rise B uses the upper-band setbacks, so it is not stopped after 2 floors', () => {
+    const up = lo.designs[1].floors.filter((q) => q.index >= 0).length;
+    assert.ok(up >= 6, `B low has ${up} floors`);
   });
   it('mutation: gfa + 1 fails accounting', () => {
     const d = clone(A); d.gfa += 1;

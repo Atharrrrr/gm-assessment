@@ -15,6 +15,8 @@
 //   env.cap          23 for the low-rise envelope, null for the high-rise one
 //   env.setback/law  road side and neighbour side setback of the lowest band (m)
 //   env.poly/z       ground plate of the shown envelope; z = lower of the height cap and the road plane at each corner
+//   env.hLaw is the legal top before the display cap (Infinity when no height rule applies).
+//   env.z is the road-plane limit per corner, capped at hDisplay (23 m low-rise): the legal envelope. env.farZ is the FAR-line height (a capacity line, null when the FAR toggle is off).
 // c.fe is the LOCAL ring edge index; c.inputEdge is the input (state.plot) index of the same edge. c.toSvg(pt) flips y for the prototype renderers.
 //   c.env.z is [] and c.env.blocked holds the reason when the envelope is not allowed.
 // Extra fields (not in the prototype): plot (the local ring the views draw), rules, warnings, ruleSetVersion,
@@ -37,6 +39,16 @@ const num = (/** @type {number} */ v) => (Math.abs(v) >= 100 ? Math.round(v).toL
 /** Largest outer ring of a multi-polygon. @param {import('../engine/types').MultiPoly} mp */
 const outer = (mp) => (mp.length ? mp.reduce((b, p) => (ringArea(p[0]) > ringArea(b[0]) ? p : b))[0] : []);
 
+/** Plain text of one check. Equal-type rows say matches or does not match; yes/no rows show only the label.
+ * @param {import('../engine/types').Check} c */
+export function checkText(c) {
+  if (c.pass === 'info') return '';
+  const where = c.where ? `, ${c.where}` : '';
+  if (c.ruleId === 'R-PLANE') return `${num(c.limit)} m (limit at most ${num(c.measured)} m)${where}`; // engine row: allowed >= top; read it as top <= allowed
+  if (c.op === '==') return c.unit.trim() === '' && (c.limit === 1 || c.limit === 0) ? '' : `${c.pass ? 'matches' : 'does not match'}${where}`;
+  return `${num(c.measured)} ${c.unit} (limit ${c.op === '<=' ? 'at most' : 'at least'} ${num(c.limit)} ${c.unit})${where}`.replace(/\s+\)/g, ')');
+}
+
 /** @param {import('../engine/types').Design} d @param {string} type @param {number} A @param {number} ntg net-to-gross ratio */
 function option(d, type, A, ntg) {
   const t = floorTable(d), up = d.floors.filter((f) => f.index >= 0);
@@ -48,7 +60,7 @@ function option(d, type, A, ntg) {
   const net = ntg * up.filter((f) => f.index > 0).reduce((s, f) => s + f.area, 0);
   const units = type === 'office' ? Math.floor(net / OFFICE_UNIT_M2) : d.units;
   const checks = d.checks.map((c) => ({ id: c.ruleId, label: c.label, info: c.pass === 'info', pass: c.pass !== false,
-    text: c.pass === 'info' ? '' : `${num(c.measured)} ${c.unit} (limit ${c.op} ${num(c.limit)} ${c.unit})${c.where ? `, ${c.where}` : ''}` }));
+    text: checkText(c) }));
   const scored = checks.filter((c) => !c.info);
   return { key: d.key, name: d.name, shape: SHAPE[d.key], color: COLOR[d.key], floors: up.length, height: d.heightRoofDeck, GFA: d.gfa, FAR: d.far,
     units, unitLabel: UNIT_LABEL[/** @type {keyof typeof UNIT_LABEL} */ (type)] ?? 'units', avgUnit: units ? net / units : 0,
@@ -70,13 +82,18 @@ export function toViewModel(result, state) {
 /** @param {FullResult} r @param {import('./store.js').State} s */
 function build(r, s) {
   const ring = r.site.ring, A = r.site.area, W = r.rowM, fe = r.site.roadEdges[0] ?? 0, n = ring.length;
-  const e = (!s.env.highrise ? r.envelopes[0] : r.envelopes[1].allowed ? r.envelopes[1] : r.envelopes[0]);
+  // The rule toggles are a step-3 'what if' view; from step 4 on, the drawn envelope is the legal one that the designs use.
+  const tg = s.step === 3 ? s.env : { setbacks: true, roadPlane: true, highrise: true, far: true };
+  const e = (!tg.highrise ? r.envelopes[0] : r.envelopes[1].allowed ? r.envelopes[1] : r.envelopes[0]);
   const ground = e.slices[0]?.plate ?? [];
   const lawP = e.allowed && ground.length ? outer(ground) : [], lawArea = multiArea(ground);
-  const poly = s.env.setbacks && lawP.length ? lawP : ring;
-  const top = s.env.far && e.farLineZ !== undefined ? Math.min(e.farLineZ, e.hDisplay) : e.hDisplay;
+  const poly = tg.setbacks && lawP.length ? lawP : ring;
+  const top = e.regime === 'low' ? e.hDisplay : Math.max(e.hDisplay, 1.25 * Math.max(0, ...r.designs.map((d) => d.heightTop))); // high-rise: no fixed limit, so the display cap is 25 % above the tallest design; the legal envelope: setbacks and road plane (23 m in the low regime); the FAR line is a capacity line, not a limit
   const pl = e.plane;
-  const z = !e.allowed ? [] : poly.map((p) => Math.max(0, Math.min(top, s.env.roadPlane && pl ? 2 * (pl.nx * p[0] + pl.ny * p[1] + pl.c) : Infinity)));
+  const zLaw = !e.allowed ? [] : poly.map((p) => tg.roadPlane && pl ? 2 * (pl.nx * p[0] + pl.ny * p[1] + pl.c) : Infinity);
+  const z = zLaw.map((v) => Math.max(0, Math.min(top, v)));
+  // hLaw: the real legal top (plane is linear, so its max is at a corner); Infinity = no height rule. hMax is only the drawn top.
+  const hLaw = Math.max(0, ...zLaw.map((v) => (e.regime === 'low' ? Math.min(top, v) : v)));
   const sb = e.bands[0]?.setbacks ?? [], side = sb.filter((_, i) => !r.site.roadEdges.includes(i));
   const setback = { front: sb[fe] ?? 0, side: side.length ? Math.min(...side) : 0 };
   const ng = toInputs(s).assumptions.netToGross, ntg = ng > 0 && ng <= 1 ? ng : NET;
@@ -86,7 +103,7 @@ function build(r, s) {
   const opts = { A: of('A'), B: of('B') };
   return {
     A, W, fe, inputEdge: r.site.edges[fe]?.src ?? 0, toSvg: frame, a: ring[fe], b: ring[(fe + 1) % n], lengths: r.site.edges.map((x) => x.length), rai: r.site.areaRai, hr: W >= 10,
-    env: { poly, z, area: s.env.setbacks ? lawArea : A, setback, law: setback, lawP, lawArea, hMax: Math.max(0, ...z), blocked: e.allowed ? null : (e.reason ?? 'No building is allowed here.'), cap: e.regime === 'low' ? 23 : null,
+    env: { poly, z, area: tg.setbacks ? lawArea : A, setback, law: setback, lawP, lawArea, hMax: Math.max(0, ...z), hLaw, farZ: tg.far && e.allowed && e.farLineZ !== undefined ? e.farLineZ : null, blocked: e.allowed ? null : (e.reason ?? 'No building is allowed here.'), cap: e.regime === 'low' ? 23 : null,
       allowed: e.allowed, reason: e.reason },
     opts, missing: { A: opts.A ? null : why('A'), B: opts.B ? null : why('B') },
     plot: ring, rules: r.rules, warnings: r.warnings, ruleSetVersion: r.ruleSetVersion,

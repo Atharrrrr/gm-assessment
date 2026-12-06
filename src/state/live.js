@@ -27,6 +27,6 @@ export function startLive(store, engine) {
     engine.compute(toInputs(s));
   };
   run(store.get());
-  const off = store.subscribe(run);
+  const off = store.subscribe((s, patch) => { if (patch?.reset) last = ''; run(s); }); // reset() drops the result: compute again
   return () => { off(); engine.onResult = undefined; };
 }

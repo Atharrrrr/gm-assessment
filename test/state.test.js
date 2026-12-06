@@ -119,7 +119,7 @@ describe('FEAT-10 view model', () => {
     assert.ok(c.env.area <= c.A + 1e-6 && c.env.lawArea < c.A);
   });
   it('toggles change the display only', () => {
-    const off = toViewModel(r, { ...st, env: { ...st.env, setbacks: false } });
+    const off = toViewModel(r, { ...st, step: 3, env: { ...st.env, setbacks: false } }); // toggles apply in step 3 only
     assert.ok(Math.abs(off.env.area - c.A) < 1e-6 && off.env.lawArea === c.env.lawArea);
   });
   it('gives null for no result or an error, and null options with a reason', () => {

@@ -20,7 +20,7 @@ export const initial = () => ({
   site: false, query: '', pick: null,
   plot: demoPlot(), roadEdge: 0, roadConfirmed: false,
   roadWidth: 30, roadWidthEdited: false,
-  tool: 'edit', draft: /** @type {any[]} */ ([]), plotError: '', undoN: 0, redoN: 0,
+  tool: /** @type {''|'draw'|'edit'} */ (''), draft: /** @type {any[]} */ ([]), plotError: '', undoN: 0, redoN: 0,
   env: { setbacks: true, roadPlane: true, highrise: true, far: true }, // display toggles only
   intent: { type: 'condo', floors: 24, mix: { studio: 20, one: 50, two: 30 }, parking: 'basement', priority: 'area', nearStationM: /** @type {number|undefined} */ (undefined) },
   result: /** @type {import('../engine/types').ComputeReply|null} */ (null),
@@ -89,6 +89,20 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
   /** @type {Set<(s: State, patch: any) => void>} */ const subs = new Set();
   const snap = () => ({ plot: state.plot, roadEdge: state.roadEdge });
   const counts = () => ({ undoN: past.length, redoN: future.length });
+  // The address bar write is throttled (at most every 250 ms, with a trailing write) and never throws: subscribers always run.
+  let lastWrite = 0, timer = /** @type {any} */ (0), pending = '';
+  function flush() {
+    clearTimeout(timer); timer = 0; lastWrite = Date.now();
+    const h = pending; pending = '';
+    try { if (h && loc && loc.hash !== h) hist?.replaceState(null, '', h); } catch { /* the address bar is not essential */ }
+  }
+  /** @param {string} h @param {boolean} stepChanged a step change flushes at once and adds a history entry */
+  function writeHash(h, stepChanged) {
+    pending = h;
+    if (stepChanged) { clearTimeout(timer); timer = 0; pending = ''; lastWrite = Date.now(); try { if (loc && loc.hash !== h) loc.hash = h; } catch { /* ignore */ } return; }
+    const wait = 250 - (Date.now() - lastWrite);
+    if (wait <= 0) flush(); else if (!timer) timer = setTimeout(flush, wait);
+  }
   /** @param {Partial<State>} patch */
   function set(patch) {
     if (!Object.keys(patch).some((k) => state[/** @type {keyof State} */ (k)] !== /** @type {any} */ (patch)[k])) return;
@@ -96,7 +110,7 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
     state = { ...state, ...patch };
     if (state.step > state.maxStep) state = { ...state, maxStep: state.step }; // the stepper allows up to the next step
     const h = toHash(state);
-    if (loc && loc.hash !== h) { if (stepChanged) loc.hash = h; else hist?.replaceState(null, '', h); }
+    if (loc) writeHash(h, stepChanged);
     subs.forEach((f) => f(state, patch));
   }
   const api = {
@@ -106,7 +120,9 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
     checkpoint() { past.push(snap()); if (past.length > MAX_UNDO) past.shift(); future = []; set(counts()); },
     undo() { if (!past.length) return; future.push(snap()); if (future.length > MAX_UNDO) future.shift(); set({ ...past.pop(), draft: [], plotError: '', ...counts() }); },
     redo() { if (!future.length) return; past.push(snap()); if (past.length > MAX_UNDO) past.shift(); set({ ...future.pop(), draft: [], plotError: '', ...counts() }); },
-    reset() { past = []; future = []; state = initial(); hist?.replaceState(null, '', toHash(state)); subs.forEach((f) => f(state, { reset: true })); },
+    /** Forget the undo and redo history (a new site starts a new history). */
+    clearHistory() { past = []; future = []; set(counts()); },
+    reset() { past = []; future = []; state = initial(); pending = toHash(state); flush(); subs.forEach((f) => f(state, { reset: true })); },
   };
   const h0 = fromHash(loc?.hash ?? '');
   state = { ...state, ...h0, site: (h0.step || 1) > 1, maxStep: h0.step || 1 };
@@ -115,6 +131,7 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
     const o = fromHash(loc?.hash ?? '', state.intent), same = o.plot && o.plot.length === state.plot.length
       && o.plot.every((q, i) => Math.abs(q[0] - state.plot[i][0]) < 1e-6 && Math.abs(q[1] - state.plot[i][1]) < 1e-6);
     if (same) delete o.plot;
+    if (o.intent && o.intent.type === state.intent.type) delete o.intent; // keep the same object: no false "recalculated"
     set(o);
   });
   return api;

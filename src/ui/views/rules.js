@@ -1,0 +1,56 @@
+// @ts-check
+// FEAT-04 (display toggles) / FEAT-05 (rules): step 3. Show the rules before any result. Each switch changes the envelope in 3D.
+import { h, icon, chip, tagChip, fmt } from '../dom.js';
+import { t, getLang } from '../i18n.js';
+import { ruleValue, isShortValue } from '../format.js';
+import { zone } from '../zone.js';
+import { zoneParts } from './discover.js';
+
+const TOGGLES = /** @type {const} */ (['setbacks', 'roadPlane', 'highrise', 'far']);
+
+/** @param {import('../../engine/types').RuleRow} r */
+function ruleCard(r) {
+  const short = isShortValue(r), th = getLang() === 'en' && r.nameTh ? h('span', { class: 'th-name', lang: 'th' }, r.nameTh) : null; // English mode shows the Thai official term too
+  return h('details', { class: 'rule' },
+    h('summary', {}, h('span', { class: 'rule-main' }, h('b', {}, getLang() === 'th' && r.nameTh ? r.nameTh : r.nameEn), th),
+      short ? h('span', { class: 'rule-val' }, h('b', {}, ruleValue(r))) : null),
+    short ? null : h('p', { class: 'rule-why' }, ruleValue(r)),
+    r.note ? h('p', { class: 'rule-why' }, r.note) : null,
+    h('div', { class: 'rule-foot' }, tagChip(r.tag), h('small', {}, t('r.src2', { i: r.instrument, a: r.article }))));
+}
+
+/** @param {HTMLElement} el @param {import('../app.js').Ctx} ctx */
+export function mount(el, { store }) {
+  const effect = h('div', { class: 'effect' }), callout = h('div', { class: 'note warn', role: 'status' }), zoneBox = h('p', { class: 'hint', role: 'status' });
+  const hrNote = h('small', { class: 'toggle-note' }, t('r.noeffect')), list = h('div', { class: 'rules' }), rest = h('div', { class: 'rules' });
+  const sw = TOGGLES.map((k) => {
+    const inp = h('input', { type: 'checkbox', role: 'switch', id: 'tg-' + k, onchange: (/** @type {any} */ e) => store.set({ env: { ...store.get().env, [k]: e.target.checked } }) });
+    return h('label', { class: 'toggle', for: 'tg-' + k }, h('span', { class: 'toggle-tx' }, h('b', {}, t('r.tg.' + k)), h('small', {}, t('r.tg.' + k + '.t')), k === 'highrise' ? hrNote : null), inp, h('span', { class: 'switch', 'aria-hidden': 'true' }));
+  });
+  el.append(
+    h('div', { class: 'card zone-card' }, h('div', { class: 'row' }, h('span', { class: 'lbl' }, t('r.zone'))),
+      h('div', { class: 'zone-line' }, h('span', { class: 'zone-code' }, 'ย.10'), h('div', {}, h('b', {}, t('zone.name')), h('p', { class: 'hint' }, t('zone.plan')))), zoneBox),
+    callout,
+    h('section', { class: 'card' }, h('h3', { class: 'card-t' }, t('r.try')), h('p', { class: 'hint' }, t('r.try.t')), h('div', { class: 'toggles' }, sw), effect),
+    h('h3', { class: 'sub' }, t('r.list')), list, h('details', { class: 'more' }, h('summary', {}, t('r.na')), rest),
+    h('p', { class: 'hint' }, t('r.legend')));
+  let rulesKey = '';
+  return (/** @type {import('../../state/store.js').State} */ st, /** @type {any} */ c) => {
+    TOGGLES.forEach((k) => { /** @type {HTMLInputElement} */ (el.querySelector('#tg-' + k)).checked = st.env[k]; });
+    callout.hidden = st.roadWidth >= 10; hrNote.hidden = st.roadWidth < 10; // the high-rise rule only bites on a narrow road
+    const lowKey = st.roadWidth + getLang();
+    if (callout.dataset.k !== lowKey) callout.dataset.k = lowKey, callout.replaceChildren(icon('alert', 18), h('div', {}, h('b', {}, t('r.low')), ' ', t('r.low.t', { w: fmt(st.roadWidth, 1) }), ' ', chip(t('chip.asm'), 'assumed')));
+    const zk = zone.status === 'idle' ? '' : zoneParts().join(' ') + zone.status + getLang();
+    if (zoneBox.dataset.k !== zk) zoneBox.dataset.k = zk, zoneBox.replaceChildren(...(zone.status === 'idle' ? [] : [...zoneParts(), ' ', zone.status === 'ok' ? chip(t('chip.official'), 'ver') : '']));
+    effect.replaceChildren(...(c ? (c.env.blocked ? [h('p', { class: 'inline-warn' }, icon('alert', 16), ' ', c.env.blocked)]
+      : [h('div', {}, h('span', { class: 'lbl' }, t('r.env.h')), isFinite(c.env.hLaw) ? h('b', { class: 'kpi-num sm' }, fmt(c.env.hLaw), h('small', {}, ' m')) : h('b', { class: 'kpi-num sm' }, t('r.env.none'))),
+        h('div', {}, h('span', { class: 'lbl' }, t('r.env.a')), h('b', { class: 'kpi-num sm' }, fmt(c.env.area), h('small', {}, ' m²'))),
+        c.env.cap == null ? h('p', { class: 'hint' }, t('iso.env.note')) : '', c.env.farZ != null ? h('p', { class: 'hint' }, t('r.far.t', { h: fmt(c.env.farZ) })) : '']) : [t('r.nodraw')]));
+    const k = (c ? c.ruleSetVersion + c.rules.map((/** @type {any} */ r) => r.id + (r.applies ? 1 : 0)).join() : '') + getLang(); // the rule list changes with the plot, the language and the rule set
+    if (c && k !== rulesKey) {
+      rulesKey = k;
+      list.replaceChildren(...c.rules.filter((/** @type {any} */ r) => r.applies).map(ruleCard));
+      rest.replaceChildren(...c.rules.filter((/** @type {any} */ r) => !r.applies).map(ruleCard));
+    }
+  };
+}

@@ -51,7 +51,8 @@ export function tower(env, ring, u, type, cap, st, typicalA) {
   if (!env.slices.length) return null;
   const plot = /** @type {MultiPoly} */ ([[ring]]), A = multiArea(plot), high = env.regime === 'high';
   for (let T = Math.max(MIN_PLATE, Math.min(1200, 0.35 * A, typicalA ? 0.6 * typicalA : Infinity)); ; T = Math.max(MIN_PLATE, T * 0.9)) {
-    const rect = place(env.slices[0].plate, T, u, env.plane);
+    // Place in the top slice first: upper bands can need larger setbacks (low-rise above 9 m), so a rect that only fits the ground stops early.
+    const rect = place(env.slices[env.slices.length - 1].plate, T, u, env.plane) ?? place(env.slices[0].plate, T, u, env.plane);
     if (rect) {
       // Floors = min(GFA_max / plate, plane limit at the corners, band regions, regime height, intent). d is linear: corners are enough.
       const plate = /** @type {MultiPoly} */ ([[rect]]), top = st.planeTop(st.minD(plate));

@@ -1,4 +1,4 @@
-/* FEAT-01: scaffold styles. The design-system tokens replace these at the UI milestone. */
-html, body { margin: 0; height: 100%; font: 15px/1.4 system-ui, sans-serif; }
-#map { position: absolute; inset: 0; }
-#status { position: absolute; top: 12px; left: 12px; max-width: 28rem; padding: 8px 12px; background: #fff; border-radius: 6px; }
+/* FEAT-01: the design system (tokens, then the app styles) and the map additions. Order matters: tokens first. */
+@import './styles/tokens.css';
+@import './styles/app.css';
+@import './styles/map.css';
