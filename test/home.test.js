@@ -55,3 +55,11 @@ describe('FEAT-22 tour', () => {
     assert.ok(STOPS.every((s) => s.view === 'map' || s.step >= 3), '3D needs step 3 or more');
   });
 });
+
+test('FEAT-22: the tour sample plot is a valid 2,400 m² rectangle (the tour text says so)', async () => {
+  const { TOUR_PLOT } = await import('../src/ui/tour.js');
+  const { makeProjection } = await import('../src/engine/geo/project.js');
+  const { toXY } = makeProjection(TOUR_PLOT[0]), q = TOUR_PLOT.map((p) => toXY(p));
+  const a = Math.abs(q.reduce((s, v, i) => { const w = q[(i + 1) % q.length]; return s + v[0] * w[1] - w[0] * v[1]; }, 0) / 2);
+  assert.ok(Math.abs(a - 2400) < 15, String(a));
+});

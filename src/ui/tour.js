@@ -2,7 +2,11 @@
 // FEAT-22: the sample tour. It loads the demo plot and walks 6 stops on the real app, with a small card (Back, Next, Exit).
 import { h, announce } from './dom.js';
 import { t, onLang } from './i18n.js';
-import { demoPlot, initial } from '../state/store.js';
+import { initial } from '../state/store.js';
+
+/** The sample plot: 60 x 40 m (2,400 m²) next to Sukhumvit Road, side 1 on the road. It is the plot the road snap gives at the
+ *  demo centre; the plain demo square sits on the road itself, which satellite images show. Illustrative only: not a real land parcel. */
+export const TOUR_PLOT = /** @type {import('../engine/types').LngLat[]} */ ([[100.5850115, 13.7200417], [100.5854598, 13.7197223], [100.5856776, 13.7200145], [100.5852293, 13.7203339]]);
 
 /** Each stop sets the step and view through the store, like the app's own step change. */
 export const STOPS = [
@@ -22,7 +26,7 @@ export function exitTour() { close?.(); }
 export function startTour(ctx) {
   exitTour();
   const S = ctx.store, d = initial(), opener = /** @type {HTMLElement|null} */ (document.activeElement);
-  S.set({ plot: demoPlot(), roadEdge: 0, roadEdge2: -1, roadConfirmed: true, zone: 'auto', intent: d.intent, opt: 'A', floor: null, tool: '', draft: [], plotError: '', site: true, maxStep: 6 });
+  S.set({ plot: TOUR_PLOT, roadEdge: 0, roadEdge2: -1, roadConfirmed: true, zone: 'auto', intent: d.intent, opt: 'A', floor: null, tool: '', draft: [], plotError: '', site: true, maxStep: 6 });
   S.clearHistory();
   let i = 0, ended = false;
   const title = h('h2', { id: 'tour-t', tabindex: -1 }), text = h('p', { id: 'tour-d' }), count = h('span', { class: 'tour-n' }), dots = h('span', { class: 'tour-dots', 'aria-hidden': 'true' });
