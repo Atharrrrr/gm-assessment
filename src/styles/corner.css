@@ -1,0 +1,6 @@
+/* FEAT-16b / FEAT-17: corner plot card and zone picker. Uses the existing tokens and .radio, .pill-btn, .note classes. */
+.corner-card [hidden]{display:none}
+.corner-on{display:grid;gap:var(--s-2);margin-top:var(--s-2)}
+.zone-pick{border:0;padding:0;margin:var(--s-3) 0 0;display:grid;gap:var(--s-2)}
+.zone-pick legend{padding:0;margin-bottom:var(--s-1)}
+.zone-pick .radio{flex-wrap:nowrap}.zone-pick .radio span{flex:1}

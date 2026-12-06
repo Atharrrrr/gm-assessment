@@ -2,7 +2,7 @@
 // FEAT-01: step 1. The map is the main way in (click where the land is). Search over a short list of sample places is the second way.
 import { h, icon } from '../dom.js';
 import { t } from '../i18n.js';
-import { findPlaces, plotAt, isY10 } from '../format.js';
+import { findPlaces, plotAt, supportedZone } from '../format.js';
 import { zone, checkZone } from '../zone.js';
 import { snapToRoad } from '../../scene/snap.js';
 
@@ -11,7 +11,7 @@ import { snapToRoad } from '../../scene/snap.js';
 export function chooseSite({ store, map, redraw }, id, at) {
   const plot = plotAt(at);
   store.clearHistory();
-  store.set(/** @type {any} */ ({ pick: id, site: true, plot, roadEdge: 0, roadConfirmed: false, roadWidth: 30, roadWidthEdited: false, plotError: '', draft: [] }));
+  store.set(/** @type {any} */ ({ pick: id, site: true, plot, roadEdge: 0, roadConfirmed: false, roadWidth: 30, roadWidthEdited: false, roadEdge2: -1, roadWidth2: 12, roadWidth2Edited: false, plotError: '', draft: [] }));
   map.flyTo({ center: at, zoom: 18, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900 });
   checkZone(at, redraw);
   snapSite({ store, map }, at, plot);
@@ -24,7 +24,7 @@ export async function snapSite({ store, map }, at, expect) {
     if (map.isMoving()) await new Promise((r) => map.once('moveend', r));
     await new Promise((r) => setTimeout(r, 300));
     const r = await snapToRoad(map, at);
-    if (r && store.get().plot === expect) store.set(/** @type {any} */ ({ plot: r.plot, roadEdge: r.roadEdge, roadConfirmed: false }));
+    if (r && store.get().plot === expect) store.set(/** @type {any} */ ({ plot: r.plot, roadEdge: r.roadEdge, roadEdge2: -1, roadConfirmed: false }));
   } catch { /* the plot keeps its place */ }
 }
 
@@ -57,7 +57,7 @@ export function mount(el, ctx) {
 export function zoneParts() {
   const z = zone;
   if (z.status === 'busy') return [t('z.busy')];
-  if (z.status === 'ok') return [isY10(z.code) ? t('z.ok', { z: z.code, far: z.far ?? '–' }) : t('z.other', { z: z.code })];
+  if (z.status === 'ok') return [supportedZone(z.code) ? t('z.ok', { z: z.code, far: z.far ?? '–' }) : t('z.other', { z: z.code })];
   if (z.status === 'none') return [t('z.none')];
   if (z.status === 'err') return [t('z.err', { e: z.error })];
   return [];

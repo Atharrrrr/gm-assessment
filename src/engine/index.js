@@ -6,7 +6,7 @@ import { buildEnvelopes } from './envelope.js';
 import { buildDesigns } from './designs/index.js';
 import { checkAll } from './designs/check.js';
 import { applicableRules, bonusPct } from './rules/applicable.js';
-import { RULESET } from './rules/bkk-2556-y10.js';
+import { RULESET, zoneParams } from './rules/bkk-2556-y10.js';
 import { hashInputs } from '../state/hash.js';
 
 const RAI = 1600; // m² in one rai
@@ -43,16 +43,30 @@ export function compute(inputs) {
       return { length: Math.hypot(q[0] - p[0], q[1] - p[1]), kind: edges[src]?.kind === 'road' ? 'road' : 'neighbour', src };
     });
     const roadEdges = siteEdges.flatMap((e, i) => (e.kind === 'road' ? [i] : []));
-    const road = roads.find((r) => r.id === edges[siteEdges[roadEdges[0]]?.src]?.roadId) ?? roads[0];
-    const rowM = road?.rowM ?? NaN;
-    const roadId = edges[siteEdges[roadEdges[0]]?.src]?.roadId;
-    const frontageM = Math.max(0, ...roadEdges.map((i) => siteEdges[i].length));
-    const bonus = bonusPct(inputs.bonus ?? {}, v.area).pct;
+    // FEAT-16b: group the road edges by road. An edge with an unknown road id uses the first road.
+    const roadOf = (/** @type {number} */ i) => roads.find((r) => r.id === edges[siteEdges[i].src]?.roadId) ?? roads[0];
+    /** @type {Map<string, {id: string, rowM: number, continuous: boolean, edges: number[]}>} */ const used = new Map();
+    for (const i of roadEdges) {
+      const r = roadOf(i), id = r?.id ?? '';
+      if (!used.has(id)) used.set(id, { id, rowM: r?.rowM ?? NaN, continuous: r?.continuousToWideRoad === true, edges: [] });
+      used.get(id)?.edges.push(i);
+    }
+    const usedRoads = [...used.values()].sort((a, b) => (Number.isFinite(b.rowM) ? b.rowM : -1) - (Number.isFinite(a.rowM) ? a.rowM : -1));
+    const main = usedRoads[0];
+    const road = main ? roads.find((r) => r.id === main.id) : roads[0];
+    const rowM = main ? main.rowM : roads[0]?.rowM ?? NaN; // the widest road
+    const lenOf = (/** @type {number[]} */ es) => Math.max(0, ...es.map((i) => siteEdges[i].length));
+    const frontageM = lenOf(roadEdges);
+    const zone = zoneParams(inputs.zone);
+    const bonus = bonusPct(inputs.bonus ?? {}, v.area, zone.far).pct;
     /** @type {{code: string, text: string}[]} */ const extra = [];
-    if (roadEdges.length && !roads.some((r) => r.id === roadId)) extra.push({ code: 'ROAD_UNKNOWN', text: 'A road side has no road width; the first road is used.' });
+    if (!zone.known) extra.push({ code: 'ZONE_DEFAULT', text: 'This zone is not supported yet; zone ย.10 is used.' });
+    if (roadEdges.some((i) => !roads.some((r) => r.id === edges[siteEdges[i].src]?.roadId))) extra.push({ code: 'ROAD_UNKNOWN', text: 'A road side has no road width; the first road is used.' });
+    if (usedRoads.length > 1) extra.push({ code: 'CORNER_PLOT', text: 'Corner plot: each road side uses its own width; the stricter road height limit applies.' });
     if (intent.parking === 'podium') extra.push({ code: 'PODIUM_NOT_MODELLED', text: 'Podium parking is not modelled yet; a basement is used.' });
 
-    const base = { ring: v.ring, roadEdges, rowM, f2f: a?.f2f, groundF2f: a?.groundF2f, parapet: a?.parapet };
+    const base = { ring: v.ring, roadEdges, rowM, far: zone.far, osrPctGfa: zone.osrPctGfa,
+      roads: usedRoads.length > 1 ? usedRoads : undefined, f2f: a?.f2f, groundF2f: a?.groundF2f, parapet: a?.parapet };
     // The display toggles are not passed on: designs must stay valid when a layer is hidden.
     const env = buildEnvelopes({ ...base, continuous: road?.continuousToWideRoad === true, bonusPct: bonus });
     lap('envelope');
@@ -63,14 +77,16 @@ export function compute(inputs) {
     const designs = checkAll(built.designs, env, ctx);
     lap('checks');
     const rules = applicableRules({ buildingType: inputs.buildingType, rowM, frontageM, continuous: road?.continuousToWideRoad === true,
-      gfa: Math.max(0, ...designs.map((d) => d.gfa)), heightM: Math.max(0, ...designs.map((d) => d.heightRoofDeck)) });
+      gfa: Math.max(0, ...designs.map((d) => d.gfa)), zone: zone.code, heightM: Math.max(0, ...designs.map((d) => d.heightRoofDeck)) });
     lap('rules');
 
     // rowM and buildingType are extra Result fields (the adapter reads them); types.d.ts is the lead's to update.
     // rowM is 0 (not NaN) in the reply when the road width is missing or not a number: the reply must hold finite numbers only.
     return /** @type {any} */ ({ ok: true, inputsHash, rowM: Number.isFinite(rowM) ? rowM : 0, buildingType: inputs.buildingType, ruleSetVersion: `${RULESET.id}@${RULESET.version}`,
+      zone: { code: zone.code, far: zone.far, osrPctGfa: zone.osrPctGfa },
       site: { origin: v.origin, ring: v.ring, area: v.area, areaRai: v.area / RAI, perimeter: siteEdges.reduce((s, e) => s + e.length, 0),
-        edges: siteEdges, roadEdges, frontageM },
+        edges: siteEdges, roadEdges, frontageM,
+        roads: usedRoads.map((r) => ({ id: r.id, rowM: Number.isFinite(r.rowM) ? r.rowM : 0, edges: r.edges, frontageM: lenOf(r.edges) })) },
       rules, envelopes: [env.low, env.high], designs,
       warnings: merge([v.warnings, extra, env.low.warnings, env.high.warnings, built.warnings]), timings });
   } catch (err) {

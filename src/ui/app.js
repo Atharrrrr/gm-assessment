@@ -78,7 +78,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
       if (how === 'draw') {
         const err = site.check(ring);
         if (err) { S.set({ plotError: err }); return; }
-        S.checkpoint(); S.set({ plot: ring, plotError: '', roadEdge: longestSide(plotMetres(ring)), roadConfirmed: false, tool: 'edit' });
+        S.checkpoint(); S.set({ plot: ring, plotError: '', roadEdge: longestSide(plotMetres(ring)), roadEdge2: -1, roadConfirmed: false, tool: 'edit' });
         announce(t('s.ann.closed'));
       } else S.set({ plot: ring, plotError: '' });
     },
@@ -96,7 +96,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
     if (st.step === 1) { discover.chooseSite(ctx, 'map', [e.lngLat.lng, e.lngLat.lat]); return; }
     if (st.step === 2 && st.view === 'map') { // FEAT-03: click a side of the plot to mark it as the road side
       const i = edgeAt(map, st.plot, e.point);
-      if (i >= 0 && i !== st.roadEdge) { S.checkpoint(); S.set({ roadEdge: i, roadConfirmed: true }); announce(t('s.ann.side', { n: i + 1 })); }
+      if (i >= 0 && i !== st.roadEdge) { S.checkpoint(); S.set({ roadEdge: i, roadConfirmed: true, ...(i === st.roadEdge2 ? { roadEdge2: -1 } : {}) }); announce(t('s.ann.side', { n: i + 1 })); }
     }
   });
   let clearTimer = 0;
@@ -209,7 +209,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
       /** @type {string[][]} */ const L = [];
       if (st.step >= 2) L.push(['var(--scene-plot)', t('lg.plot'), 'line'], ['var(--scene-road-facing)', t('lg.road'), 'heavy']);
       if (st.step >= 3) L.push(['var(--scene-setback)', t('lg.setback'), 'dash'], ['color-mix(in srgb, var(--scene-envelope) 25%, transparent)', t('lg.env')]);
-      if (st.step >= 5) L.push([st.opt === 'A' ? 'var(--scene-design-a)' : 'var(--scene-design-b)', t('lg.opt', { k: st.opt })]);
+      if (st.step >= 5) L.push([`var(--scene-design-${st.opt.toLowerCase()})`, t('lg.opt', { k: st.opt })]);
       return L;
     };
 
@@ -274,7 +274,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
         if (floorBar.dataset.k !== k) { floorBar.dataset.k = k; floorBar.replaceChildren(h('legend', { class: 'sr' }, t('cv.floor')), h('div', {}, o.rows.map((/** @type {any} */ r, /** @type {number} */ i) => h('label', {}, h('input', { type: 'radio', name: 'floor', value: i, onchange: () => S.set({ floor: i }) }), h('span', {}, r.short))))); }
         floorBar.querySelectorAll('input').forEach((inp, i) => { inp.checked = i === idx; });
       }
-      const showPlot = !(applied === 'edit' && n === 2), lk = [st.plot, st.roadEdge, st.step, st.site, st.result, c, showPlot];
+      const showPlot = !(applied === 'edit' && n === 2), lk = [st.plot, st.roadEdge, st.roadEdge2, st.step, st.site, st.result, c, showPlot];
       if (installed && st.view === 'map' && (!layerKey || lk.some((v, i) => v !== /** @type {any[]} */ (layerKey)[i]))) { layerKey = lk; updateLayers(map, st, c, showPlot); }
       const on3d = installed && layer3d.sync(st, c, reduced());
       if (installed) setBuildingsHidden(map, on3d ? st.plot : null); // FEAT-16a

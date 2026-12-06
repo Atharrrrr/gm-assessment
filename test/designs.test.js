@@ -22,7 +22,7 @@ describe('FEAT-08 designs', () => {
   it('40 x 60 plot, ROW 12: A and B exist and obey the limits', () => {
     const c = base(), env = buildEnvelopes(c), r = buildDesigns(env, { ...c, type: 'condo', intent: {} });
     assert.deepEqual(r.warnings, []);
-    assert.deepEqual(r.designs.map((d) => d.key), ['A', 'B']);
+    assert.deepEqual(r.designs.map((d) => d.key), ['A', 'B', 'C']);
     const A = 2400;
     for (const d of r.designs) {
       const e = env[d.regime];
@@ -49,6 +49,7 @@ describe('FEAT-08 designs', () => {
     const e = env.high;
     assert.ok(r.designs.some((d) => d.gfa >= 0.95 * e.gfaMax), 'no design reaches 95% of gfaMax');
     for (const d of r.designs) {
+      const e = env[d.regime]; // C may fall back to the low regime (twin towers need a wider fire lane)
       assert.ok(d.gfa <= e.gfaMax + 1e-6);
       const ps = e.solids.filter((x) => x.band === 0).map((x) => x.poly), region = clip('union', ps[0], ...ps.slice(1));
       for (const f of above(d)) {

@@ -20,15 +20,15 @@
 // c.fe is the LOCAL ring edge index; c.inputEdge is the input (state.plot) index of the same edge. c.toSvg(pt) flips y for the prototype renderers.
 //   c.env.z is [] and c.env.blocked holds the reason when the envelope is not allowed.
 // Extra fields (not in the prototype): plot (the local ring the views draw), rules, warnings, ruleSetVersion,
-//   missing {A,B} (reason text when a design is null), opts.X.basementRows, opts.X.notes, checks[].info.
+//   missing {A,B,C}, roads (road sides), corner (CORNER_PLOT warning), zone ({code,far,osrPctGfa} or null) (reason text when a design is null), opts.X.basementRows, opts.X.notes, checks[].info.
 import { floorTable } from '../engine/designs/table.js';
 import { toInputs } from './store.js';
 import { multiArea, ringArea } from '../engine/geo/polygon.js';
 import { t } from '../ui/i18n.js';
 
 /** @typedef {import('../engine/types').Result & { rowM: number, buildingType: string }} FullResult */
-const COLOR = { A: 'var(--scene-design-a)', B: 'var(--scene-design-b)' };
-const SHAPE = { A: 'Terraced', B: 'Slender' };
+const COLOR = { A: 'var(--scene-design-a)', B: 'var(--scene-design-b)', C: 'var(--scene-design-c)' };
+const SHAPE = { A: 'Terraced', B: 'Slender', C: 'Twin towers' };
 const UNIT_LABEL = { condo: 'Homes', office: 'Suites', hotel: 'Rooms' };
 const OFFICE_UNIT_M2 = 120;
 const NET = 0.75; // shortcut: the engine uses NET_RATIO 0.75; wire netToGross through when the UI exposes it.
@@ -55,8 +55,10 @@ export function checkText(c) {
 function option(d, type, A, ntg) {
   const t = floorTable(d), up = d.floors.filter((f) => f.index >= 0);
   const plate = (/** @type {number} */ i) => outer(d.floors.find((f) => f.index === i)?.plate ?? []);
+  // FEAT-17: every outer ring of the plate, so design C shows both towers. One mass gives one ring.
+  const masses = (/** @type {number} */ i) => (d.floors.find((f) => f.index === i)?.plate ?? []).map((p) => p[0]);
   const rows = t.rows.filter((x) => x.inFar).map((x) => ({ label: x.label, short: x.short, from: x.from, to: x.to, use: x.use, floors: x.count, per: Math.round(x.areaEach),
-    poly: plate(x.from), z0: x.z0, z1: x.z1, total: x.total, typical: false, parking: false }));
+    poly: plate(x.from), polys: masses(x.from), z0: x.z0, z1: x.z1, total: x.total, typical: false, parking: false }));
   const mostFloors = rows.filter((x) => x.short !== 'G').reduce((b, x) => (!b || x.floors > b.floors ? x : b), /** @type {any} */ (null));
   if (mostFloors) mostFloors.typical = true;
   const net = ntg * up.filter((f) => f.index > 0).reduce((s, f) => s + f.area, 0);
@@ -99,15 +101,18 @@ function build(r, s) {
   const sb = e.bands[0]?.setbacks ?? [], side = sb.filter((_, i) => !r.site.roadEdges.includes(i));
   const setback = { front: sb[fe] ?? 0, side: side.length ? Math.min(...side) : 0 };
   const ng = toInputs(s).assumptions.netToGross, ntg = ng > 0 && ng <= 1 ? ng : NET;
-  const type = /** @type {string} */ (r.buildingType), why = (/** @type {'A'|'B'} */ k) =>
+  const type = /** @type {string} */ (r.buildingType), why = (/** @type {'A'|'B'|'C'} */ k) =>
     r.warnings.find((w) => w.code === `NO_DESIGN_${k}`)?.text ?? r.warnings.find((w) => ['NOT_ALLOWED', 'NO_ENVELOPE', 'BAD_RING'].includes(w.code))?.text ?? 'No design fits this plot with these settings.';
-  const of = (/** @type {'A'|'B'} */ k) => { const d = r.designs.find((x) => x.key === k); return d ? option(d, type, A, ntg) : null; };
-  const opts = { A: of('A'), B: of('B') };
+  const of = (/** @type {'A'|'B'|'C'} */ k) => { const d = r.designs.find((x) => x.key === k); return d ? option(d, type, A, ntg) : null; };
+  // FEAT-16b: the road sides for the views: [{ id, rowM, edges (input indexes), frontageM }]. Old engine replies have no site.roads: one road from the first side.
+  const roads = (r.site.roads ?? [{ id: 'r0', rowM: W, edges: r.site.roadEdges.map((i) => r.site.edges[i]?.src ?? i), frontageM: Math.max(0, ...r.site.roadEdges.map((i) => r.site.edges[i]?.length ?? 0)) }]).map((x) => ({ ...x }));
+  const opts = { A: of('A'), B: of('B'), C: of('C') };
   return {
     A, W, fe, inputEdge: r.site.edges[fe]?.src ?? 0, toSvg: frame, a: ring[fe], b: ring[(fe + 1) % n], lengths: r.site.edges.map((x) => x.length), rai: r.site.areaRai, hr: W >= 10,
     env: { poly, z, area: tg.setbacks ? lawArea : A, setback, law: setback, lawP, lawArea, hMax: Math.max(0, ...z), hLaw, farZ: tg.far && e.allowed && e.farLineZ !== undefined ? e.farLineZ : null, blocked: e.allowed ? null : (e.reason ?? 'No building is allowed here.'), cap: e.regime === 'low' ? 23 : null,
       allowed: e.allowed, reason: e.reason, regime: e.regime, gfaMax: e.gfaMax, volume: (e.slices ?? []).reduce((v, x) => v + x.area * (x.z1 - x.z0), 0) }, // FEAT-18: read by the JSON export
-    opts, missing: { A: opts.A ? null : why('A'), B: opts.B ? null : why('B') },
+    opts, missing: { A: opts.A ? null : why('A'), B: opts.B ? null : why('B'), C: opts.C ? null : why('C') },
+    roads, corner: r.warnings.some((w) => w.code === 'CORNER_PLOT'), zone: r.zone ?? null,
     plot: ring, rules: r.rules, warnings: r.warnings, ruleSetVersion: r.ruleSetVersion,
   };
 }

@@ -5,17 +5,18 @@ import en from './lang/en.js';
 // Per-feature texts live in lang/feat/ so parallel agents never edit the same file; Thai stays lazy.
 import f20en from './lang/feat/f20.en.js';
 import f16en from './lang/feat/f16.en.js';
+import f17en from './lang/feat/f17.en.js';
 
 /** @type {Record<string, Record<string, string>>} */
-const dict = { en: { ...en, ...f20en, ...f16en } };
+const dict = { en: { ...en, ...f20en, ...f16en, ...f17en } };
 let lang = 'en';
 /** @type {Array<() => void>} */ const subs = [];
 
 /** @param {string} l */
 async function ensure(l) {
   if (dict[l]) return;
-  const [th, f20, f16] = await Promise.all([import('./lang/th.js'), import('./lang/feat/f20.th.js'), import('./lang/feat/f16.th.js')]);
-  dict[l] = { ...th.default, ...f20.default, ...f16.default };
+  const [th, f20, f16, f17] = await Promise.all([import('./lang/th.js'), import('./lang/feat/f20.th.js'), import('./lang/feat/f16.th.js'), import('./lang/feat/f17.th.js')]);
+  dict[l] = { ...th.default, ...f20.default, ...f16.default, ...f17.default };
 }
 const stored = () => { try { return localStorage.getItem('dina.lang') === 'th' ? 'th' : 'en'; } catch { return 'en'; } };
 

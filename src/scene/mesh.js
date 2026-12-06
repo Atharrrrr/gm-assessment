@@ -96,13 +96,13 @@ export function envelopeMesh(c, f) {
 }
 
 /** The floors of one design: one merged mesh, plus a line at every floor level. Floors below ground are not drawn.
- * @param {{ rows: { poly: XY[], z0: number, z1: number, floors: number }[] }|null} opt @param {ReturnType<typeof makeFrame>} f */
+ * @param {{ rows: { poly: XY[], polys?: XY[][], z0: number, z1: number, floors: number }[] }|null} opt @param {ReturnType<typeof makeFrame>} f */
 export function designMesh(opt, f) {
   if (!opt) return null;
   const tris = /** @type {Tris} */ ({ pos: [], shade: [] }), lines = /** @type {number[]} */ ([]);
-  for (const r of opt.rows) {
-    if (open(r.poly).length < 3 || !(r.z1 > 0)) continue;
-    const ring = open(r.poly).map(f.toModel), z0 = Math.max(0, r.z0), k = Math.max(1, r.floors);
+  for (const r of opt.rows) for (const poly of r.polys?.length ? r.polys : [r.poly]) { // FEAT-17: r.polys holds several masses (twin towers)
+    if (open(poly).length < 3 || !(r.z1 > 0)) continue;
+    const ring = open(poly).map(f.toModel), z0 = Math.max(0, r.z0), k = Math.max(1, r.floors);
     const t = prism(ring, z0, r.z1); // push in a loop: spreading a big array into push() can overflow the call stack
     for (const v of t.pos) tris.pos.push(v);
     for (const v of t.shade) tris.shade.push(v);

@@ -67,9 +67,9 @@ export function fireLane(F, plot) {
 }
 
 /** Open space and pervious test for one candidate (04 section 9).
- * @param {'condo'|'office'|'hotel'} type @param {number} A @param {number} gfa @param {number} cover @param {number} lane */
-export function openTest(type, A, gfa, cover, lane) {
-  const required = openSpace(type, A, gfa).requiredM2, open = A - cover;
+ * @param {'condo'|'office'|'hotel'} type @param {number} A @param {number} gfa @param {number} cover @param {number} lane @param {number} [osrPct] zone OSR (FEAT-17), default ย.10 */
+export function openTest(type, A, gfa, cover, lane, osrPct) {
+  const required = openSpace(type, A, gfa, osrPct).requiredM2, open = A - cover;
   return { required, open, pervious: open - lane, enough: open >= required, pass: open >= required && open - lane >= 0.5 * open };
 }
 

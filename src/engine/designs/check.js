@@ -14,7 +14,7 @@ const fin = (/** @type {unknown} */ v) => (typeof v === 'number' && Number.isFin
 
 /**
  * @param {Design} design @param {{ low?: Envelope, high?: Envelope }} env
- * @param {{ ring?: import('../types').Ring, roadEdges?: number[], rowM?: number, type?: string, nearStationM?: number, parapet?: number, intent?: { mix?: { studio: number, one: number, two: number } } }} ctx
+ * @param {{ ring?: import('../types').Ring, roadEdges?: number[], rowM?: number, osrPctGfa?: number, type?: string, nearStationM?: number, parapet?: number, intent?: { mix?: { studio: number, one: number, two: number } } }} ctx
  * @returns {Check[]}
  */
 export function checkDesign(design, env, ctx) {
@@ -28,6 +28,7 @@ export function checkDesign(design, env, ctx) {
     const e = env && env[design.regime], c = ctx || {}, ring = c.ring;
     const goodRing = Array.isArray(ring) && ring.length >= 3, plot = /** @type {import('../types').MultiPoly} */ (goodRing ? [[ring]] : []);
     const A = multiArea(plot), type = /** @type {'condo'|'office'|'hotel'|undefined} */ (['condo', 'office', 'hotel'].includes(/** @type {string} */ (c.type)) ? c.type : undefined);
+    const osrPct = typeof c.osrPctGfa === 'number' && Number.isFinite(c.osrPctGfa) && c.osrPctGfa > 0 ? c.osrPctGfa : P.osrPctGfa; // zone OSR (FEAT-17)
     const above = design.floors.filter((f) => f && f.index >= 0 && f.inFar !== false && Array.isArray(f.plate));
     const areas = above.map((f) => multiArea(f.plate)), gfa = Math.round(areas.reduce((s, a) => s + a, 0) * 1e6) / 1e6; // rounded: float noise must not tip a ceil() in the parking rule
     const fno = (/** @type {number} */ i) => `floor ${above[i].index + 1}`;
@@ -85,13 +86,13 @@ export function checkDesign(design, env, ctx) {
     } else info('R-SB-ROAD', 'The setbacks could not be checked because the plot outline or the building envelope is missing.');
 
     // 4. Road plane: every vertex must be low enough (the plane is linear, so vertices are enough)
-    const pl = e && e.plane;
-    if (!pl) info('R-PLANE', 'No road height limit applies (no road side is marked).');
+    const pls = e ? (e.planes?.length ? e.planes : e.plane ? [e.plane] : []) : []; // one plane per road on a corner plot
+    if (!pls.length) info('R-PLANE', 'No road height limit applies (no road side is marked).');
     else {
       const parapet = typeof c.parapet === 'number' && Number.isFinite(c.parapet) && c.parapet >= 0 ? c.parapet : 1.2;
       let w = /** @type {any} */ (null);
       above.forEach((f, k) => {
-        const dmin = Math.min(...f.plate.flatMap((p) => p[0]).map(([x, y]) => pl.nx * x + pl.ny * y + pl.c)), top = f.z1 + parapet;
+        const dmin = Math.min(...pls.flatMap((pl) => f.plate.flatMap((p) => p[0]).map(([x, y]) => pl.nx * x + pl.ny * y + pl.c))), top = f.z1 + parapet;
         if (Number.isFinite(dmin) && (!w || 2 * dmin - top < w.m)) w = { m: 2 * dmin - top, allowed: 2 * dmin, top, where: fno(k) };
       });
       if (!w) info('R-PLANE', 'No floor to check for the road height limit.');
@@ -112,7 +113,7 @@ export function checkDesign(design, env, ctx) {
       const cArea = multiArea(cover);
       if (above.length && !(cArea > 0)) info('R-OSR', 'The open space could not be measured.');
       else {
-        const O = A - cArea, os = openSpace(type, A, gfa), hr = design.regime === 'high';
+        const O = A - cArea, os = openSpace(type, A, gfa, osrPct), hr = design.regime === 'high';
         add(os.fromGfa ? 'R-OSR' : hr ? 'R-OPEN-HR' : 'R-OPEN-LR', `Open space is large enough (${os.pctOfSite.toFixed(0)}% of the plot)`, O, os.requiredM2, 'm²', '>=', O >= os.requiredM2 - TOL);
         const lane = hr ? fireLane(cover, plot) : 0;
         add('R-PERV', 'At least half of the open space is planted (soft ground, not fire lane)', O - lane, 0.5 * O, 'm²', '>=', O - lane >= 0.5 * O - TOL);

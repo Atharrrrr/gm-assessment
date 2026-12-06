@@ -32,8 +32,9 @@ export function zoneFacts(r) {
   const p = r?.ok ? r.data?.features?.[0]?.properties : null;
   return p ? { code: /** @type {string} */ (p.zone?.value ?? ''), far: /** @type {number|null} */ (p.far?.value ?? null) } : null;
 }
-/** True when the BMA zone code is zone ย.10 (it may carry a sub-zone such as ย.10-10). @param {string} code */
-export const isY10 = (code) => /^ย\.?10(?!\d)/.test(code.replace(/\s/g, ''));
+
+/** The supported zone (ย.8, ย.9 or ย.10) of a BMA zone code such as 'ย.9-19', or '' for any other zone. @param {string} code */
+export const supportedZone = (code) => /^ย\.?(8|9|10)(?!\d)/.exec(String(code).replace(/\s/g, ''))?.[0].replace(/^ย\.?/, 'ย.') ?? '';
 
 /** True when the floors above the ground floor have more than one plate size (more than 1 m² apart): the building steps back as it rises.
  * @param {{ short: string, per: number }[]} rows */

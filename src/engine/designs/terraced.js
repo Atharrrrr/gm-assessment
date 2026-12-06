@@ -48,8 +48,9 @@ function floorsFor(env, st, F, cap, open) {
 }
 
 /** @param {Envelope} env @param {import('../types').Ring} ring @param {'condo'|'office'|'hotel'} type @param {number} cap @param {ReturnType<typeof stack>} st
+ * @param {number} [osr] zone OSR in % of floor area (default: the ย.10 value)
  * @returns {{ floors: ReturnType<typeof floorsFor>['floors'], footprint: MultiPoly, fireLane: number, cover: number } | null} */
-export function terraced(env, ring, type, cap, st) {
+export function terraced(env, ring, type, cap, st, osr) {
   if (!env.slices.length) return null;
   const plot = /** @type {MultiPoly} */ ([[ring]]), A = multiArea(plot), ground = env.slices[0].plate;
   const high = env.regime === 'high';
@@ -66,8 +67,8 @@ export function terraced(env, ring, type, cap, st) {
     if (!r.floors.length) return null;
     const ps = [...new Set(r.floors.map((f) => f.plate))], fp = open ? clip('union', ps[0], ...ps.slice(1)) : F;
     const cover = multiArea(fp);
-    let t = openTest(type, A, r.gfa, cover, 0), lane = 0;
-    if (high && t.enough) { lane = m.lane = Number.isNaN(m.lane) ? fireLane(F, plot) : m.lane; t = openTest(type, A, r.gfa, cover, lane); } // the lane is slow: skip it when open space fails
+    let t = openTest(type, A, r.gfa, cover, 0, osr), lane = 0;
+    if (high && t.enough) { lane = m.lane = Number.isNaN(m.lane) ? fireLane(F, plot) : m.lane; t = openTest(type, A, r.gfa, cover, lane, osr); } // the lane is slow: skip it when open space fails
     return { ...r, footprint: fp, cover, fireLane: lane, t, slope: outline(F), fa: multiArea(F), g: t.enough ? Math.min(t.open - t.required, 0.5 * t.open - lane) : t.open - t.required };
   };
   // Search for the smallest erosion distance that passes: Newton then secant steps inside a bracket, 15 steps at most,

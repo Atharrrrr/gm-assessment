@@ -25,6 +25,16 @@ test('FEAT-18: reportJson has rules, envelope, checks and notes, and round-trips
   assert.equal(JSON.stringify(JSON.parse(s)), s);
 });
 
+test('FEAT-17: the JSON lists C when the engine gives it, and leaves it out when it does not', () => {
+  const { st, c } = build();
+  if (c.opts.C) {
+    const o = reportJson(st, c).options.C;
+    assert.ok(o.checks.length > 0 && o.GFA > 0 && Array.isArray(o.notes));
+  }
+  c.opts.C = null;
+  assert.deepEqual(Object.keys(reportJson(st, c).options), ['A', 'B']);
+});
+
 globalThis.document ??= { documentElement: {} };
 test('FEAT-18: machine text stays English when the UI is Thai', async () => {
   const { st, c } = build();

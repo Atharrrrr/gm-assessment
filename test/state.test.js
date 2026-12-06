@@ -35,6 +35,36 @@ describe('FEAT-10 URL hash', () => {
   });
 });
 
+describe('FEAT-16b / FEAT-17 state', () => {
+  it('r2, w2 and z round trip; a bad r2 is dropped', () => {
+    const s = { ...initial(), step: 2, roadEdge: 0, roadEdge2: 1, roadWidth2: 9, roadWidth2Edited: true, zone: 'ย.9' };
+    const h = toHash(s), o = fromHash(h);
+    assert.match(h, /r2=1/); assert.match(h, /w2=9/); assert.match(h, /z=/);
+    assert.deepEqual([o.roadEdge2, o.roadWidth2, o.roadWidth2Edited, o.zone], [1, 9, true, 'ย.9']);
+    assert.ok(!toHash(initial()).includes('r2=') && !toHash(initial()).includes('z='));
+    const p = toHash(initial()).replace(/&r=0/, '&r=0');
+    for (const bad of ['&r2=0', '&r2=9', '&r2=x', '&r2=-1']) assert.equal(fromHash(p + bad).roadEdge2, undefined, bad);
+    assert.equal(fromHash(p + '&w2=-4&z=ย.7').roadWidth2, undefined); assert.equal(fromHash(p + '&z=ย.7').zone, undefined);
+    assert.equal(fromHash('#opt=C').opt, 'C');
+  });
+  it('toInputs builds two roads and the zone', () => {
+    const i = toInputs({ ...initial(), roadEdge: 0, roadEdge2: 1, roadWidth2: 9, roadWidth2Edited: true, zone: 'ย.8' });
+    assert.deepEqual(i.edges.map((e) => e.roadId ?? '-'), ['r0', 'r1', '-', '-']);
+    assert.deepEqual(i.roads[1], { id: 'r1', rowM: 9, rowAssumed: false, continuousToWideRoad: true });
+    assert.equal(i.zone, 'ย.8');
+    const one = toInputs({ ...initial(), roadEdge2: 0 }); // same as the first road: ignored
+    assert.equal(one.roads.length, 1); assert.equal(toInputs({ ...initial(), roadEdge2: 7 }).roads.length, 1);
+  });
+  it('zone auto uses the city map answer, else ย.10', () => {
+    assert.equal(toInputs(initial()).zone, 'ย.10');
+    assert.equal(toInputs({ ...initial(), bmaZone: 'ย.9' }).zone, 'ย.9');
+    assert.equal(toInputs({ ...initial(), bmaZone: 'ย.9', zone: 'ย.10' }).zone, 'ย.10');
+  });
+  it('undo restores the second road side', () => {
+    const s = store(); s.checkpoint(); s.set({ roadEdge2: 2 }); s.undo(); assert.equal(s.get().roadEdge2, -1);
+  });
+});
+
 describe('FEAT-10 store', () => {
   it('toInputs has the version 1 shape', () => {
     const i = toInputs({ ...initial(), roadEdge: 2 });
@@ -104,6 +134,7 @@ describe('FEAT-10 view model', () => {
     for (const k of MOCK_C) assert.ok(k in c, `c.${k}`);
     for (const k of MOCK_ENV) assert.ok(k in c.env, `env.${k}`);
     for (const k of MOCK_OPT) assert.ok(k in c.opts.A && k in c.opts.B, `opts.${k}`);
+    assert.ok('C' in c.opts && 'C' in c.missing); // FEAT-17: the third design slot (null until the engine makes one)
     for (const k of MOCK_ROW) assert.ok(c.opts.A.rows.every((x) => k in x), `row.${k}`);
     for (const k of ['id', 'label', 'text', 'pass']) assert.ok(c.opts.A.checks.every((x) => k in x), `check.${k}`);
   });

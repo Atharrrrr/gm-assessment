@@ -12,7 +12,7 @@ describe('FEAT-10 compute', () => {
     const t = performance.now(), r = compute(demo()), ms = performance.now() - t;
     console.log(`compute(demo plot): ${ms.toFixed(1)} ms; stages ${JSON.stringify(r.timings)}`);
     assert.ok(r.ok, JSON.stringify(r));
-    assert.deepEqual(r.designs.map((d) => d.key), ['A', 'B']);
+    assert.deepEqual(r.designs.map((d) => d.key), ['A', 'B', 'C']);
     assert.equal(r.envelopes.length, 2);
     assert.ok(Math.abs(r.site.area - 2400) < 1 && Math.abs(r.site.areaRai - 1.5) < 0.01);
     assert.deepEqual(r.site.roadEdges, [0]);

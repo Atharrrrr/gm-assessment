@@ -13,7 +13,7 @@ export interface Inputs {                                 // the whole user stat
   plot: LngLat[];                                  // drawn outline
   edges: EdgeInput[];                              // same length as plot
   roads: RoadInput[];
-  zone: { code: 'Y10'; subzone?: string; source: 'user' | 'bma-gis' };
+  zone: 'ย.8' | 'ย.9' | 'ย.10';                    // FEAT-17: zone preset; missing or unknown gives ย.10
   buildingType: 'condo' | 'office' | 'hotel';
   bonus: { lowIncomeM2?: number; retentionM3?: number; greenLevel?: 0 | 1 | 2 | 3 | 4 };
   intent: { targetFloors?: number; unitMix?: Record<'studio' | 'one' | 'two', number>;
@@ -35,18 +35,20 @@ export interface Band { z0: number; z1: number; setbacks: number[] }        // p
 export interface PlaneLine { nx: number; ny: number; c: number }
 /** One prism of the envelope: base `poly` from z0 up to a flat top at `top`, or up to the road plane (top = 'plane',
  *  only where z0 <= 2d <= z1 inside poly, so the sloped top never leaves the band). */
-export interface Solid { band: number; poly: MultiPoly; z0: number; z1: number; top: number | 'plane' }
+export interface Solid { band: number; poly: MultiPoly; z0: number; z1: number; top: number | 'plane';
+                  plane?: number }  // plane: index into Envelope.planes for a sloped top (default 0)
 /** One storey of floor-area capacity inside the envelope (FAR fill). */
 export interface Slice { index: number; z0: number; z1: number; plate: MultiPoly; area: number;
                   counted?: number }  // counted: capacity area used for FAR (low-rise plates are capped below 10,000 m²)
 export interface Envelope { regime: 'low' | 'high'; allowed: boolean; reason?: string;
                      bands: Band[]; solids: Solid[]; plane: PlaneLine | null;
+                     planes?: PlaneLine[];  // FEAT-16b: one plane per road, widest road first; plane = planes[0]. The stricter plane wins
                      slices: Slice[]; farLineZ?: number; gfaMax: number; hDisplay: number;
                      warnings: { code: string; text: string }[] }
 
 export interface Floor { index: number; z0: number; z1: number; plate: MultiPoly; area: number;
                   use: 'residential' | 'office' | 'hotel' | 'parking' | 'lobby' | 'basement'; inFar: boolean }
-export interface Design { key: 'A' | 'B'; name: string; regime: 'low' | 'high'; floors: Floor[];
+export interface Design { key: 'A' | 'B' | 'C'; name: string; regime: 'low' | 'high'; floors: Floor[];
                    gfa: number; far: number; heightRoofDeck: number; heightTop: number;
                    groundCover: number; openSpace: number; pervious: number;
                    units: number; parkingRequired: number; parkingProvided: number;
@@ -64,8 +66,10 @@ export interface PlanLayout { floorIndex: number; rooms: { kind: 'unit' | 'corri
 export interface Result {
   ok: true; inputsHash: string; ruleSetVersion: string;
   rowM: number; buildingType: Inputs['buildingType'];   // FEAT-10: the adapter reads these, not the current UI state
+  zone: { code: Inputs['zone']; far: number; osrPctGfa: number };   // FEAT-17
   site: { origin: LngLat; ring: Ring; area: number; areaRai: number; perimeter: number;
-          edges: { length: number; kind: string; src: number }[]; roadEdges: number[]; frontageM: number };
+          edges: { length: number; kind: string; src: number }[]; roadEdges: number[]; frontageM: number;
+          roads: { id: string; rowM: number; edges: number[]; frontageM: number }[] };   // FEAT-16b: widest road first
   rules: RuleRow[]; envelopes: Envelope[]; designs: Design[];
   warnings: { code: string; text: string }[]; timings: Record<string, number>;
 }

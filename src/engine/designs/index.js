@@ -1,11 +1,12 @@
 // @ts-check
-// FEAT-08: design generators. buildDesigns(env, ctx) gives design A (terraced) and design B (slender tower).
+// FEAT-08: design generators. buildDesigns(env, ctx) gives design A (terraced), B (slender tower) and C (twin towers).
 // Never throws: bad input falls back to defaults and adds a warning.
 import { erode } from '../geo/capsule.js';
 import { multiArea } from '../geo/polygon.js';
 import { parking, openSpace } from '../rules/applicable.js';
 import { terraced } from './terraced.js';
 import { tower } from './tower.js';
+import { twin, GAP } from './twin.js';
 import { stack } from './plates.js';
 import { UNIT_M2, NET_RATIO, HOTEL_ROOM_M2 } from './shared.js';
 import { params as P } from '../rules/bkk-2556-y10.js';
@@ -22,7 +23,7 @@ const usable = (e) => !!e && Array.isArray(e.slices) && e.slices.length > 0;
  * @param {{ low: Envelope, high: Envelope }} env
  * @param {{ ring: import('../types').Ring, roadEdges?: number[], rowM?: number, type?: string,
  *   intent?: { floors?: number, mix?: {studio:number,one:number,two:number}, parking?: string },
- *   f2f?: number, groundF2f?: number, parapet?: number, nearStationM?: number }} ctx
+ *   f2f?: number, groundF2f?: number, parapet?: number, nearStationM?: number, osrPctGfa?: number }} ctx
  * @returns {{ designs: Design[], warnings: {code: string, text: string}[] }} */
 export function buildDesigns(env, ctx) {
   /** @type {{code:string,text:string}[]} */ const warnings = [];
@@ -76,7 +77,7 @@ export function buildDesigns(env, ctx) {
     const near = typeof c.nearStationM === 'number' && c.nearStationM <= P.stationM;
     const useCap = type !== 'condo' && typeof c.rowM === 'number' && c.rowM < P.useRow && !near;
 
-    /** @param {'A'|'B'} key @param {string} name @param {NonNullable<ReturnType<typeof terraced>>} r */
+    /** @param {'A'|'B'|'C'} key @param {string} name @param {NonNullable<ReturnType<typeof terraced>>} r */
     const finish = (key, name, r, /** @type {Envelope} */ e, /** @type {boolean} */ fellBack, /** @type {boolean} */ capped, /** @type {boolean} */ slim) => {
       const groundA = multiArea(e.slices[0].plate);
       const gfa = r.floors.reduce((s, f) => s + f.area, 0), top = r.floors[r.floors.length - 1].z1;
@@ -105,6 +106,7 @@ export function buildDesigns(env, ctx) {
       if (basement && perLevel === 0) notes.push({ code: 'NO_BASEMENT', text: 'The plot is too small for a basement car park.' });
       else if (basement && levels === MAX_LEVELS && levels * perLevel < req) notes.push({ code: 'PARKING_SHORT', text: `Five basement levels give ${levels * perLevel} cars. ${req} are needed.`, v: { n: levels * perLevel, need: req } });
       if (slim) notes.push({ code: 'B_SLIM', text: "Option B uses a slimmer tower (about 60% of option A's floor plate), set further back from the road, to leave more open ground." });
+      if (key === 'C') notes.push({ code: 'C_TWIN', text: `Option C splits the footprint into two slender towers, ${GAP} m apart. Assumption: no rule for the gap between two buildings on one plot was found. 6 m matches the fire lane and is more than the 4 m of clear space the law needs.`, v: { gap: GAP } });
       if (capped) notes.push({ code: 'USE_CAP', text: `On a road narrower than ${P.useRow} m with no station within ${P.stationM} m, ${type === 'office' ? `an office can have at most ${P.officeArea.toLocaleString('en')} m².` : `a hotel can have at most ${P.hotelRooms} rooms.`}`, v: { road: P.useRow, stn: P.stationM, type, max: type === 'office' ? P.officeArea : P.hotelRooms } });
       if (fellBack) notes.push({ code: 'HIGH_RISE_DOES_NOT_FIT', text: 'A tall building does not fit here: its 6 m fire lane leaves too little planted space. This design is low-rise (under 23 m).' });
       if (key === 'A' && r.fireLane > 0 && t < 0.5 * groundA) notes.push({ code: 'FIRE_LANE_BINDS', text: 'The 6 m fire lane must stay unplanted, so the building footprint is smaller to keep half the open space planted.' });
@@ -113,12 +115,12 @@ export function buildDesigns(env, ctx) {
         groundCover: t, openSpace: open, pervious: open - r.fireLane, units, parkingRequired: required,
         parkingProvided: Math.min(required, levels * perLevel), basementLevels: levels, checks: [], plans: [],
         footprint: r.footprint, fireLane: r.fireLane, openRequired: 0, notes };
-      d.openRequired = openSpace(type, A, gfa).requiredM2;
+      d.openRequired = openSpace(type, A, gfa, ctx.osrPctGfa).requiredM2;
       if (type === 'condo') d.mix = counts;
       if (rooms !== undefined) d.rooms = rooms;
       return d;
     };
-    /** @param {'A'|'B'} key @param {string} name @param {(e: Envelope, st: ReturnType<typeof stack>) => ReturnType<typeof terraced>} make @param {boolean} [slim] */
+    /** @param {'A'|'B'|'C'} key @param {string} name @param {(e: Envelope, st: ReturnType<typeof stack>) => ReturnType<typeof terraced>} make @param {boolean} [slim] */
     const build = (key, name, make, slim = false) => {
       for (const [i, e0] of regimes.entries()) {
         const st = stack(e0, groundF2f, f2f, parapet);
@@ -134,14 +136,16 @@ export function buildDesigns(env, ctx) {
         if (r) return designs.push(finish(key, name, r, e0, i > 0 && e0.regime === 'low' && regimes[0].regime === 'high', useCap, slim));
       }
       return warn(`NO_DESIGN_${key}`, key === 'A' ? 'No terraced design fits the open space and planted area rules on this plot.'
-        : 'A slender tower of at least 300 m² per floor does not fit this plot with the open space and planted area rules.');
+        : key === 'B' ? 'A slender tower of at least 300 m² per floor does not fit this plot with the open space and planted area rules.'
+        : `Two towers of at least 300 m² per floor, ${GAP} m apart, do not fit this plot with the open space and planted area rules.`);
     };
-    build('A', 'Higher floor area (terraced)', (e, st) => terraced(e, ring, type, cap, st));
+    build('A', 'Higher floor area (terraced)', (e, st) => terraced(e, ring, type, cap, st, ctx.osrPctGfa));
     // B is the slimmer option: its plate is about 60% of A's typical (most common) above-ground plate.
     const dA = designs.find((d) => d.key === 'A'), counts = new Map();
     for (const f of dA ? dA.floors.filter((x) => x.index >= 0) : []) counts.set(Math.round(f.area), (counts.get(Math.round(f.area)) || 0) + 1);
     const typicalA = [...counts].sort((p, q) => q[1] - p[1] || q[0] - p[0])[0]?.[0];
-    build('B', 'Conservative (slender tower)', (e, st) => tower(e, ring, u, type, cap, st, typicalA), !!typicalA);
+    build('B', 'Conservative (slender tower)', (e, st) => tower(e, ring, u, type, cap, st, typicalA, ctx.osrPctGfa), !!typicalA);
+    build('C', 'Twin towers', (e, st) => twin(e, ring, u, type, cap, st, ctx.osrPctGfa));
   } catch {
     warn('DESIGN_ERROR', 'The designs could not be computed for this plot.');
     designs.length = 0;

@@ -1,6 +1,6 @@
 // @ts-check
 // FEAT-05: pure rule functions for zone ย.10 (setbacks, bonus, gate, open space, use, parking, EIA, row filter).
-import { RULESET, params as P } from './bkk-2556-y10.js';
+import { RULESET, params as P, zoneParams } from './bkk-2556-y10.js';
 /** @typedef {import('../types').RuleRow} RuleRow */
 /** @typedef {{ z0: number, z1: number, road: number, neighbour: number }} SetbackBand */
 
@@ -55,11 +55,12 @@ export function highRiseBands() {
  * FAR bonus in percent of zone FAR. Art 52, 55, 56; total capped at 20 (art 57). Public open space is not offered (Q-4).
  * @param {{ lowIncomeM2?: number, retentionM3?: number, greenLevel?: number }} bonus
  * @param {number} siteArea
+ * @param {number} [far] zone FAR (default ย.10)
  */
-export function bonusPct(bonus, siteArea) {
+export function bonusPct(bonus, siteArea, far = P.far) {
   const A = num(siteArea), b = bonus || {};
   const cap = P.bonusMaxPct;
-  const lowIncome = A > 0 ? ((P.lowIncomeMult * Math.max(0, num(b.lowIncomeM2))) / (P.far * A) * 100) : 0; // raw; the total is capped below
+  const lowIncome = A > 0 ? ((P.lowIncomeMult * Math.max(0, num(b.lowIncomeM2))) / (far * A) * 100) : 0; // raw; the total is capped below
   const need = A / P.retentionM2PerM3; // 1 m³ per 50 m² of site
   const v = Math.max(0, num(b.retentionM3));
   const retention = A > 0 && v >= need ? P.retentionPctPerUnit * v / need : 0;
@@ -97,11 +98,12 @@ export function highRiseGate(c) {
  * @param {'condo'|'office'|'hotel'} type
  * @param {number} siteArea
  * @param {number} gfa
+ * @param {number} [osrPct] zone OSR in % of GFA (default ย.10)
  */
-export function openSpace(type, siteArea, gfa) {
+export function openSpace(type, siteArea, gfa, osrPct = P.osrPctGfa) {
   const A = Math.max(0, num(siteArea)), G = Math.max(0, num(gfa));
   const pct = type === 'condo' ? P.openResPct : P.openOtherPct;
-  const bySite = (pct / 100) * A, byGfa = (P.osrPctGfa / 100) * G;
+  const bySite = (pct / 100) * A, byGfa = (osrPct / 100) * G;
   const requiredM2 = Math.max(bySite, byGfa);
   return { requiredM2, pctOfSite: A > 0 ? (requiredM2 / A) * 100 : 0, fromGfa: byGfa > bySite, perviousMinM2: (P.perviousPct / 100) * requiredM2 };
 }
@@ -204,7 +206,7 @@ export function eiaFlags(c) {
 /**
  * Every rule row with `applies` set for this case. Order follows the rows in the rule set.
  * High-rise rules apply when height is 23 m or more, or GFA is 10,000 m² or more (unknown counts as low-rise).
- * @param {{ buildingType: string, rowM?: number, frontageM?: number, continuous?: boolean, gfa?: number, heightM?: number }} ctx
+ * @param {{ buildingType: string, rowM?: number, frontageM?: number, continuous?: boolean, gfa?: number, heightM?: number, zone?: string }} ctx
  * @returns {RuleRow[]}
  */
 export function applicableRules(ctx) {
@@ -219,7 +221,15 @@ export function applicableRules(ctx) {
   };
   const highOnly = ['R-SB-HR', 'R-OPEN-HR', 'R-FRONT', 'R-FRONT-STRIP', 'R-ROW-CONT', 'R-FIRELANE', 'R-WIDEN', 'R-FAR-HR'];
   const lowOnly = ['R-SB-ROAD', 'R-OPENINGS', 'R-CLEAR', 'R-OPEN-LR'];
-  return RULESET.rows.map((row) => {
+  const z = zoneParams(ctx && ctx.zone), bonusFar = Math.round(z.far * (100 + P.bonusMaxPct)) / 100; // FAR with the full bonus (ย.10: 9.6)
+  /** @type {Record<string, Partial<RuleRow>>} */
+  const zoneRows = {
+    'R-FAR': { value: z.far }, 'R-FAR-SPLIT': { value: z.far }, 'R-OSR': { value: z.osrPctGfa },
+    'R-BONUS-TOTAL': { unit: `% of zone FAR (max). ${z.code}: ${bonusFar}` },
+    'R-FAR-HR': { note: `Not binding in ${z.code} (${bonusFar} < ${P.farHr}).` },
+  };
+  return RULESET.rows.map((row0) => {
+    const row = z.code === 'ย.10' ? row0 : { ...row0, ...zoneRows[row0.id] };
     const id = row.id;
     const applies = never.includes(id) ? false : id in byType ? byType[id] : highOnly.includes(id) ? high : lowOnly.includes(id) ? !high : true;
     return /** @type {RuleRow} */ ({ ...row, applies });

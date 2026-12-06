@@ -1,5 +1,5 @@
 // @ts-check
-// FEAT-08 (designs A and B on screen): step 5. Two options on one site model, with floor table, checks and notes from the engine.
+// FEAT-08 / FEAT-17 (designs A, B and C on screen): step 5. Up to three options on one site model, with floor table, checks and notes from the engine.
 import { h, icon, chip, fmt } from '../dom.js';
 import { t } from '../i18n.js';
 import { checkLabel, noteText, rowLabel, engineText } from '../checks.js';
@@ -13,10 +13,12 @@ const kpi = (/** @type {string} */ l, /** @type {string} */ v, /** @type {string
 export const checkItem = (k) => (k.raw && (k = { ...k, label: checkLabel(k.raw), text: checkText(k.raw) }), h('li', { class: k.info ? 'info' : k.pass ? 'ok' : 'bad' }, h('span', { class: 'ck' }, icon(k.info ? 'info' : k.pass ? 'check' : 'x', 16)),
   h('div', {}, h('b', {}, k.label), k.text ? h('small', {}, k.text) : null), k.info ? chip(t('chip.info'), 'info') : chip(t(k.pass ? 'chip.pass' : 'chip.fail'), k.pass ? 'pass' : 'fail')));
 
+const KEYS = ['A', 'B', 'C'];
+
 /** @param {HTMLElement} el @param {import('../app.js').Ctx} ctx */
 export function mount(el, { store }) {
   const cards = h('div', { class: 'cards', role: 'radiogroup', 'aria-label': t('o.pick') }), detail = h('div', { class: 'detail' }), cardEls = /** @type {Record<string, any>} */ ({});
-  ['A', 'B'].forEach((k) => {
+  KEYS.forEach((k) => {
     const body = h('div');
     cardEls[k] = { body, input: h('input', { type: 'radio', name: 'opt', value: k, onchange: () => store.set({ opt: k, floor: null }) }) };
     cards.append(h('label', { class: 'card opt opt-' + k }, cardEls[k].input, body));
@@ -28,10 +30,11 @@ export function mount(el, { store }) {
     if (!c) { detail.textContent = t('r.nodraw'); cards.hidden = true; return; }
     cards.hidden = false;
     nofit.hidden = !!(c.opts.A || c.opts.B); // no design fits: say what to change (the reasons are on the cards)
-    ['A', 'B'].forEach((k) => {
+    KEYS.forEach((k) => {
       const o = c.opts[k], e = cardEls[k];
       e.input.checked = st.opt === k;
-      if (!o) { e.body.replaceChildren(h('div', { class: 'cardhead' }, h('b', {}, t('cmp.opt', { k }))), h('p', { class: 'hint' }, engineText(c.missing[k]))); return; }
+      e.input.disabled = !o; e.input.closest('label').classList.toggle('off', !o); // a missing option stays visible, greyed, with the reason
+      if (!o) { e.body.replaceChildren(h('div', { class: 'cardhead' }, h('b', {}, k === 'C' ? t('o.name', { k, name: t('opt.C.name') }) : t('cmp.opt', { k }))), h('p', { class: 'hint' }, c.missing?.[k] ? engineText(c.missing[k]) : t('o.c.none'))); return; }
       const all = o.pass === o.total;
       e.body.replaceChildren(
         h('div', { class: 'cardhead' }, h('span', { class: 'sw', style: 'background:' + o.color }), h('b', {}, t('o.name', { k, name: t(`opt.${k}.name`) })), chip(t('o.checks', { a: o.pass, b: o.total }), all ? 'pass' : 'fail')),
@@ -39,7 +42,7 @@ export function mount(el, { store }) {
         h('div', { class: 'kpis3' }, kpi(t('k.gfa'), fmt(o.GFA), 'm²'), kpi(t('k.open'), fmt(o.open), '%'), kpi(t('k.height'), fmt(o.height), 'm')));
     });
     const o = c.opts[st.opt];
-    if (!o) { detail.replaceChildren(h('h3', { class: 'sub' }, t('o.detail', { k: st.opt })), h('p', { class: 'inline-warn' }, icon('alert', 16), ' ', engineText(c.missing[st.opt]))); return; }
+    if (!o) { detail.replaceChildren(h('h3', { class: 'sub' }, t('o.detail', { k: st.opt })), h('p', { class: 'inline-warn' }, icon('alert', 16), ' ', c.missing?.[st.opt] ? engineText(c.missing[st.opt]) : t('o.c.none'))); return; }
     const total = o.rows.reduce((/** @type {number} */ a, /** @type {any} */ r) => a + r.total, 0);
     detail.replaceChildren(
       h('h3', { class: 'sub' }, t('o.detail', { k: o.key })),

@@ -2,12 +2,16 @@
 // FEAT-10 (live pipeline): app state. ES-module port of the prototype store (same step, view, opt, floor,
 // undo/redo and subscribe API), with no window globals. The plot is LngLat[]; the engine result sits in `result`.
 import { makeProjection } from '../engine/geo/project.js';
+import { zone, onZone } from '../ui/zone.js';
+import { supportedZone } from '../ui/format.js';
 
 // Same point as DEMO_CENTRE in scene/map.js. That file loads MapLibre, which tests cannot import.
 const DEMO_CENTRE = /** @type {import('../engine/types').LngLat} */ ([100.5851, 13.7197]);
 export const VIEWS = ['map', '3d', 'plan'];
 const MAX_UNDO = 100;
 const TYPES = ['condo', 'office', 'hotel'];
+export const OPTS = ['A', 'B', 'C'];
+export const ZONES = ['ย.8', 'ย.9', 'ย.10'];
 
 /** Demo plot: 60 m x 40 m (2,400 m²). Edge 0 is the long side on the road (south). */
 export function demoPlot() {
@@ -20,6 +24,8 @@ export const initial = () => ({
   site: false, query: '', pick: null,
   plot: demoPlot(), roadEdge: 0, roadConfirmed: false,
   roadWidth: 30, roadWidthEdited: false,
+  roadEdge2: -1, roadWidth2: 12, roadWidth2Edited: false, // FEAT-16b: second road side of a corner plot (-1 = none)
+  zone: /** @type {'auto'|'ย.8'|'ย.9'|'ย.10'} */ ('auto'), bmaZone: '', // FEAT-17: the picker, and the supported zone found on the city map
   tool: /** @type {''|'draw'|'edit'} */ (''), draft: /** @type {any[]} */ ([]), plotError: '', undoN: 0, redoN: 0,
   env: { setbacks: true, roadPlane: true, highrise: true, far: true }, // display toggles only
   intent: { type: 'condo', floors: 24, mix: { studio: 20, one: 50, two: 30 }, parking: 'basement', priority: 'area', nearStationM: /** @type {number|undefined} */ (undefined) },
@@ -30,19 +36,23 @@ export const initial = () => ({
 /** State -> engine inputs. The road edge is kind 'road', every other edge 'neighbour'.
  * @param {State} s @returns {import('../engine/types').Inputs} */
 export function toInputs(s) {
-  const i = s.intent;
-  return {
+  const i = s.intent, r2 = second(s);
+  return /** @type {any} */ ({
     version: 1, plot: s.plot,
-    edges: s.plot.map((_, k) => (k === s.roadEdge ? { kind: 'road', roadId: 'r0' } : { kind: 'neighbour' })),
-    roads: [{ id: 'r0', rowM: s.roadWidth, rowAssumed: !s.roadWidthEdited, continuousToWideRoad: true }],
-    zone: { code: 'Y10', source: 'user' },
+    edges: s.plot.map((_, k) => (k === s.roadEdge ? { kind: 'road', roadId: 'r0' } : k === r2 ? { kind: 'road', roadId: 'r1' } : { kind: 'neighbour' })),
+    roads: [{ id: 'r0', rowM: s.roadWidth, rowAssumed: !s.roadWidthEdited, continuousToWideRoad: true },
+      ...(r2 >= 0 ? [{ id: 'r1', rowM: s.roadWidth2, rowAssumed: !s.roadWidth2Edited, continuousToWideRoad: true }] : [])],
+    zone: s.zone === 'auto' ? (s.bmaZone || 'ย.10') : s.zone,
     buildingType: /** @type {any} */ (i.type),
     bonus: {},
     intent: { targetFloors: i.floors, unitMix: i.mix, parking: /** @type {any} */ (i.parking), ...(i.nearStationM !== undefined && { nearStationM: i.nearStationM }) },
     assumptions: { f2f: 3, groundF2f: 4.5, parapet: 1.2, netToGross: 0.75, basementInFar: false },
     toggles: { setbacks: s.env.setbacks, plane: s.env.roadPlane, regime: s.env.highrise, far: s.env.far },
-  };
+  });
 }
+
+/** The second road side, or -1 when it is not set, out of range or the same as the first. @param {Pick<State, 'plot'|'roadEdge'|'roadEdge2'>} s */
+export const second = (s) => (Number.isInteger(s.roadEdge2) && s.roadEdge2 >= 0 && s.roadEdge2 < s.plot.length && s.roadEdge2 !== s.roadEdge ? s.roadEdge2 : -1);
 
 /** Parse a hash. Defensive: a bad or partial hash gives fewer keys, never an error.
  * @param {string} hash @param {State['intent']} [intent] the intent to keep when only `t` is in the hash @returns {Partial<State>} */
@@ -54,7 +64,7 @@ export function fromHash(hash, intent = initial().intent) {
   if (st >= 1 && st <= 6) o.step = st;
   const v = p.get('view') ?? '';
   if (VIEWS.includes(v)) o.view = v; else if (o.step) o.view = o.step >= 3 ? '3d' : 'map';
-  if (['A', 'B'].includes(p.get('opt') ?? '')) o.opt = /** @type {string} */ (p.get('opt'));
+  if (OPTS.includes(p.get('opt') ?? '')) o.opt = /** @type {string} */ (p.get('opt'));
   const fl = p.get('floor');
   if (fl !== null && fl !== '' && Number.isFinite(+fl)) o.floor = Math.max(0, Math.trunc(+fl));
   const pts = (p.get('p') ?? '').split(';').map((s) => s.split(',').map((x) => (x.trim() === '' ? NaN : +x)));
@@ -62,9 +72,15 @@ export function fromHash(hash, intent = initial().intent) {
     o.plot = /** @type {any} */ (pts);
     const r = p.get('r');
     if (r !== null && r !== '' && Number.isInteger(+r) && +r >= 0 && +r < pts.length) o.roadEdge = +r;
+    const r2 = p.get('r2');
+    if (r2 !== null && r2 !== '' && Number.isInteger(+r2) && +r2 >= 0 && +r2 < pts.length && +r2 !== (o.roadEdge ?? 0)) o.roadEdge2 = +r2;
   }
   const w = p.get('w');
   if (w !== null && w !== '' && +w > 0 && +w <= 200) { o.roadWidth = +w; o.roadWidthEdited = true; }
+  const w2 = p.get('w2');
+  if (w2 !== null && w2 !== '' && +w2 > 0 && +w2 <= 200) { o.roadWidth2 = +w2; o.roadWidth2Edited = true; }
+  const z = p.get('z');
+  if (z && ZONES.includes(z)) o.zone = /** @type {any} */ (z);
   const t = p.get('t');
   if (t && TYPES.includes(t)) o.intent = { ...intent, type: t };
   return o;
@@ -77,6 +93,8 @@ export function toHash(s) {
   p.set('p', s.plot.map((q) => `${q[0].toFixed(7)},${q[1].toFixed(7)}`).join(';'));
   p.set('r', String(s.roadEdge));
   if (s.roadWidthEdited) p.set('w', String(s.roadWidth));
+  if (second(s) >= 0) { p.set('r2', String(s.roadEdge2)); if (s.roadWidth2Edited) p.set('w2', String(s.roadWidth2)); }
+  if (s.zone !== 'auto') p.set('z', s.zone);
   p.set('t', s.intent.type);
   return '#' + p.toString().replace(/%2C/g, ',').replace(/%3B/g, ';');
 }
@@ -87,7 +105,7 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
   const loc = win?.location, hist = win?.history;
   let state = initial(), past = /** @type {any[]} */ ([]), future = /** @type {any[]} */ ([]);
   /** @type {Set<(s: State, patch: any) => void>} */ const subs = new Set();
-  const snap = () => ({ plot: state.plot, roadEdge: state.roadEdge });
+  const snap = () => ({ plot: state.plot, roadEdge: state.roadEdge, roadEdge2: state.roadEdge2 });
   const counts = () => ({ undoN: past.length, redoN: future.length });
   // The address bar write is throttled (at most every 250 ms, with a trailing write) and never throws: subscribers always run.
   let lastWrite = 0, timer = /** @type {any} */ (0), pending = '';
@@ -124,6 +142,8 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
     clearHistory() { past = []; future = []; set(counts()); },
     reset() { past = []; future = []; state = initial(); pending = toHash(state); flush(); subs.forEach((f) => f(state, { reset: true })); },
   };
+  // The city map answer (FEAT-17): 'auto' uses it. A busy check keeps the last answer, so the result does not flicker.
+  onZone(() => { if (zone.status !== 'busy') set({ bmaZone: zone.status === 'ok' ? supportedZone(zone.code) : '' }); });
   const h0 = fromHash(loc?.hash ?? '');
   state = { ...state, ...h0, site: (h0.step || 1) > 1, maxStep: h0.step || 1 };
   win?.addEventListener?.('hashchange', () => {
@@ -132,7 +152,8 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
       && o.plot.every((q, i) => Math.abs(q[0] - state.plot[i][0]) < 1e-6 && Math.abs(q[1] - state.plot[i][1]) < 1e-6);
     if (same) delete o.plot;
     if (o.intent && o.intent.type === state.intent.type) delete o.intent; // keep the same object: no false "recalculated"
-    set(o);
+    // A full link (with p) without r2 or z means no second road and the auto zone.
+    set(/[#&]p=/.test(loc?.hash ?? '') ? { roadEdge2: -1, zone: 'auto', ...o } : o);
   });
   return api;
 }

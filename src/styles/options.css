@@ -1,0 +1,4 @@
+/* FEAT-17: third option (design C). The colour token --scene-design-c is in tokens.css (light and dark). */
+.bar-C{background:var(--scene-design-c)}
+.cmp .colC,.opt-C .cardhead b,.pv[data-k=C] .pv-cap{color:var(--scene-design-c)}
+.card.opt.off{opacity:.55;cursor:not-allowed}

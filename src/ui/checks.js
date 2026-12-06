@@ -106,6 +106,7 @@ const REASONS = [
   [/No building is allowed on this plot with these settings, so no design was made\./, 'ev.notallowed', []],
   [/No terraced design fits the open space and planted area rules on this plot\./, 'ev.noA', []],
   [/A slender tower of at least 300 m² per floor does not fit this plot with the open space and planted area rules\./, 'ev.noB', []],
+  [/Two towers of at least 300 m² per floor, (\d+) m apart, do not fit this plot with the open space and planted area rules\./, 'ev.noC', ['gap']],
   [/No design fits this plot with these settings\./, 'ev.nofit', []],
 ];
 

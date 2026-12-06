@@ -17,6 +17,22 @@ export const params = Object.freeze({
   eiaCondoUnits: 80, eiaCondoGfa: 4000, eiaHeight: 23, eiaGfa: 10000, eiaHotelRooms: 80,
 });
 
+// FEAT-17: zone presets. Only FAR and OSR differ by zone. Plan 2556 art 17; setbacks, MR33 and building law are city-wide.
+/** @type {Readonly<Record<string, {far: number, osrPctGfa: number}>>} */
+export const ZONES = Object.freeze({
+  'ย.8': Object.freeze({ far: 6, osrPctGfa: 5 }),
+  'ย.9': Object.freeze({ far: 7, osrPctGfa: 4.5 }),
+  'ย.10': Object.freeze({ far: params.far, osrPctGfa: params.osrPctGfa }),
+});
+
+/** FAR and OSR for a zone code. A missing code gives ย.10 quietly; an unknown code gives ย.10 and `known: false`.
+ * @param {unknown} code @returns {{ code: string, far: number, osrPctGfa: number, known: boolean }} */
+export function zoneParams(code) {
+  const hit = typeof code === 'string' && Object.hasOwn(ZONES, code);
+  const k = hit ? /** @type {string} */ (code) : 'ย.10';
+  return { code: k, ...ZONES[k], known: hit || code == null };
+}
+
 /** @type {Record<keyof typeof params, string>} */
 export const PARAM_RULE = Object.freeze({
   far: 'R-FAR', farHr: 'R-FAR-HR', osrPctGfa: 'R-OSR', perviousPct: 'R-PERV', bonusMaxPct: 'R-BONUS-TOTAL',
@@ -78,7 +94,7 @@ export const RULESET = Object.freeze({
     r('R-CORNER', 'Corner cut', '', 4, 'm (road 3 to 8 m wide, corner angle < 135 degrees)', L3, '51', 'V', 'Not modelled in P1.', U3),
     // plane
     r('R-HEIGHT-DEF', 'Height for the road rule', 'ส่วนสูงของอาคาร', 'Vertical, from road level to the highest part of the building', '', L3, '5(7)', 'V', '', U3),
-    r('R-PLANE', 'Height limit from the road', '', 2, 'x horizontal distance to the opposite road line', L3, '49 para 1', 'Q', 'Text is verified. "Nearest road" reading is open (Q-6): the user picks the facing road (D-29).', U3),
+    r('R-PLANE', 'Height limit from the road', '', 2, 'x horizontal distance to the opposite road line', L3, '49 para 1', 'Q', 'Text is verified. "Nearest road" reading is open (Q-6). Corner plot (two roads): each road has its own plane and the stricter one wins (Inferred).', U3),
     r('R-PLANE-80', 'Road 80 m or wider within 100 m', '', 'Use that road width', '', L3, '49 para 2', 'V', 'Not modelled (A).', U3),
     // regime
     r('R-HR-DEF', 'High-rise building', 'อาคารสูง', P.hrHeight, 'm (min, ground to roof deck)', L2, '1', 'V', '', U2),

@@ -17,19 +17,39 @@ const SNAP_MARGIN = 0.002; // m: clip results snap to a 1 mm grid, so keep 2 mm 
 /** Distance to the far road line. @param {PlaneLine} l @param {import('./types').XY} p */
 const dist = (l, p) => l.nx * p[0] + l.ny * p[1] + l.c;
 
-/** Keep d >= dMin. Skip the clip when every vertex already passes (speed-up).
- * @param {MultiPoly} mp @param {PlaneLine|null} plane @param {number} dMin @returns {MultiPoly} */
-function above(mp, plane, dMin) {
-  if (!plane || !mp.length) return mp;
-  const pass = mp.every((poly) => poly.every((r) => r.every((p) => dist(plane, p) >= dMin + 1e-6)));
-  return pass ? mp : clipByDistance(mp, plane, dMin);
+/** Keep d >= dMin for every plane (the stricter road wins). Skip a clip when every vertex already passes (speed-up).
+ * @param {MultiPoly} mp @param {PlaneLine[]} planes @param {number} dMin @returns {MultiPoly} */
+function above(mp, planes, dMin) {
+  for (const plane of planes) {
+    if (!mp.length) return mp;
+    const pass = mp.every((poly) => poly.every((r) => r.every((p) => dist(plane, p) >= dMin + 1e-6)));
+    if (!pass) mp = clipByDistance(mp, plane, dMin);
+  }
+  return mp;
+}
+
+/** Part of mp where plane k is the lowest limit (d_k <= d_j for every other plane j).
+ * @param {MultiPoly} mp @param {PlaneLine[]} planes @param {number} k @returns {MultiPoly} */
+function controlled(mp, planes, k) {
+  const a = planes[k];
+  planes.forEach((b, j) => {
+    if (j === k || !mp.length) return;
+    const nx = b.nx - a.nx, ny = b.ny - a.ny, m = Math.hypot(nx, ny);
+    if (m < 1e-9) { if (a.c > b.c) mp = []; return; } // same direction: one plane is always lower
+    mp = clipByDistance(mp, { nx: nx / m, ny: ny / m, c: (b.c - a.c) / m }, 0); // d_j - d_k >= 0
+  });
+  return mp;
 }
 
 /** Build the low-rise and high-rise envelopes. Never throws: bad input gives empty, blocked envelopes with a warning.
  * The last slice can pass gfaMax (it is the floor that crosses the FAR line): designs trim it.
  * A null or undefined `show` uses the defaults (it is only a display toggle); a null `ctx` gives blocked envelopes.
- * The site area comes from the ring (CCW, local metres). frontageM is the longest road edge (MR33 art 2).
+ * The site area comes from the ring (CCW, local metres). Frontage is the longest edge of a road (MR33 art 2).
+ * FEAT-16b: `roads` lists each road with its own width and edges; without it, `rowM` and `roadEdges` describe one road.
+ * Each road edge uses its own road setback and each road has its own height plane (the stricter plane wins).
+ * `far` is the zone FAR (default ย.10).
  * @param {{ ring: import('./types').Ring, roadEdges: number[], rowM: number, continuous: boolean,
+ *   roads?: { id?: string, rowM: number, edges: number[], continuous?: boolean }[], far?: number,
  *   bonusPct: number, f2f: number, groundF2f: number, parapet: number }} [ctx]
  * @param {{ setbacks?: boolean, plane?: boolean }} [show]
  * @returns {{ low: Envelope, high: Envelope }} */
@@ -46,8 +66,8 @@ export function buildEnvelopes(ctx = /** @type {any} */ ({}), show = {}) {
     if (!Array.isArray(ring) || ring.length < 3 || !ring.every((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])))
       return bad('BAD_RING', 'The plot outline is not valid.', 'The plot outline is not valid.');
     if (!(signedArea(ring) > 0)) return bad('BAD_RING', 'The plot outline must run counter-clockwise.', 'The plot outline is not valid.');
-    const rowM = c.rowM;
-    if (!Number.isFinite(rowM) || rowM <= 0) return bad('BAD_ROW', 'Enter the width of the road.', 'Enter the width of the road.');
+    const okRow = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+    if (!okRow(c.rowM) || (c.roads || []).some((r) => !okRow(r?.rowM))) return bad('BAD_ROW', 'Enter the width of the road.', 'Enter the width of the road.');
     const A = multiArea([[ring]]);
     const n = ring.length;
     /** @type {{code:string,text:string}[]} */ const common = [];
@@ -59,17 +79,29 @@ export function buildEnvelopes(ctx = /** @type {any} */ ({}), show = {}) {
     const bonus = Number.isFinite(c.bonusPct) ? c.bonusPct : 0;
 
     const len = (/** @type {number} */ i) => Math.hypot(ring[(i + 1) % n][0] - ring[i][0], ring[(i + 1) % n][1] - ring[i][1]);
-    const roadEdges = [...new Set(c.roadEdges || [])].filter((i) => Number.isInteger(i) && i >= 0 && i < n && len(i) > 1e-6);
-    const longest = roadEdges.reduce((b, i) => (b < 0 || len(i) > len(b) ? i : b), -1);
-    const frontageM = longest >= 0 ? len(longest) : 0;
-    const plane = usePl && longest >= 0 ? roadLine(ring, longest, rowM) : null;
-    const farCap = P.far * (1 + bonus / 100) * A;
+    const okEdge = (/** @type {number} */ i) => Number.isInteger(i) && i >= 0 && i < n && len(i) > 1e-6;
+    const longestOf = (/** @type {number[]} */ es) => es.reduce((b, i) => (b < 0 || len(i) > len(b) ? i : b), -1);
+    // One entry per road, widest first (the first is the main road). No road marked: one empty entry keeps the bands defined.
+    const given = c.roads?.length ? c.roads : [{ rowM: c.rowM, edges: c.roadEdges || [], continuous: c.continuous }];
+    const roadList = given.map((r) => ({ rowM: /** @type {number} */ (r.rowM), continuous: r.continuous === true, edges: [...new Set(r.edges || [])].filter(okEdge) }))
+      .filter((r, i, all) => r.edges.length || (i === 0 && all.every((x) => !x.edges.length)))
+      .map((r) => ({ ...r, longest: longestOf(r.edges) })).sort((a, b) => b.rowM - a.rowM);
+    const roadEdges = [...new Set(roadList.flatMap((r) => r.edges))];
+    const edgeRoad = new Map(roadList.flatMap((r, ri) => r.edges.map((i) => /** @type {[number, number]} */ ([i, ri]))));
+    const planes = usePl ? roadList.flatMap((r) => (r.longest >= 0 ? [roadLine(ring, r.longest, r.rowM)] : [])) : [];
+    const plane = planes[0] ?? null;
+    const farCap = (Number.isFinite(c.far) && /** @type {number} */ (c.far) > 0 ? /** @type {number} */ (c.far) : P.far) * (1 + bonus / 100) * A;
     /** @type {Map<string, MultiPoly>} */ const regionCache = new Map();
 
-    const low = run('low', lowRiseBands(rowM, { groundF2f, f2f }), Math.min(farCap, P.xlArea - 0.01), P.hrHeight);
-    const hiCap = Math.min(farCap, P.farHr * A, rowM >= P.rowXl ? Infinity : P.gfaXl);
-    const high = run('high', highRiseBands(), hiCap, 0);
-    const gate = highRiseGate({ rowM, frontageM, continuous: c.continuous, gfa: hiCap });
+    const low = run('low', roadList.map((r) => lowRiseBands(r.rowM, { groundF2f, f2f })), Math.min(farCap, P.xlArea - 0.01), P.hrHeight);
+    // MR33 gate: the plot qualifies when any one road passes on its own edges. The GFA cap follows the widest road that passes.
+    const gates = roadList.map((r) => {
+      const cap = Math.min(farCap, P.farHr * A, r.rowM >= P.rowXl ? Infinity : P.gfaXl);
+      return { cap, gate: highRiseGate({ rowM: r.rowM, frontageM: r.longest >= 0 ? len(r.longest) : 0, continuous: r.continuous, gfa: cap }) };
+    });
+    const pass = gates.filter((g) => g.gate.allowed), gate = pass[0]?.gate ?? gates[0].gate;
+    const hiCap = pass.length ? pass[0].cap : gates[0].cap; // roads are sorted widest first
+    const high = run('high', roadList.map(() => highRiseBands()), hiCap, 0);
     if (!gate.allowed) { high.allowed = false; high.reason = roadEdges.length ? gate.reasons.join(' ') : 'Mark the side of the plot that faces the road.'; }
     if (gate.allowed && !high.solids.length && !high.slices.length) { // gate reasons win when both apply
       high.allowed = false;
@@ -77,15 +109,17 @@ export function buildEnvelopes(ctx = /** @type {any} */ ({}), show = {}) {
     }
     return { low, high };
 
-    /** @param {'low'|'high'} regime @param {{z0:number,z1:number,road:number,neighbour:number}[]} bands
+    /** @param {'low'|'high'} regime @param {{z0:number,z1:number,road:number,neighbour:number}[][]} bandList one band list per road
      * @param {number} gfaMax @param {number} top 23 for low, 0 for high (then hDisplay decides) */
-    function run(regime, bands, gfaMax, top) {
+    function run(regime, bandList, gfaMax, top) {
+      const bands = bandList[0];
       /** @type {Map<string,string>} */ const warn = new Map(common.map((w) => [w.code, w.text]));
       if (!roadEdges.length) warn.set('NO_ROAD', 'Mark the side that faces the road.');
       /** @type {Envelope} */
       const env = { regime, allowed: true, bands: [], solids: [], plane, slices: [], gfaMax, hDisplay: top || 60, warnings: [] };
+      if (planes.length) env.planes = planes;
       try {
-        const sb = bands.map((b) => ring.map((_, i) => (roadEdges.includes(i) ? b.road : b.neighbour)));
+        const sb = bands.map((b, bi) => ring.map((_, i) => (edgeRoad.has(i) ? bandList[/** @type {number} */ (edgeRoad.get(i))][bi].road : b.neighbour)));
         // Bands with the same setback list share one region (the inset is the slow part).
         const regions = sb.map((d) => {
           const key = useSb ? d.join() : 'all';
@@ -110,7 +144,7 @@ export function buildEnvelopes(ctx = /** @type {any} */ ({}), show = {}) {
             for (const i of idx.slice(1)) plate = plate.length ? clip('intersection', plate, regions[i]) : plate;
             cache.set(key, plate);
           }
-          plate = above(plate, plane, (z1 + parapet) / 2 + SNAP_MARGIN);
+          plate = above(plate, planes, (z1 + parapet) / 2 + SNAP_MARGIN);
           const area = multiArea(plate);
           if (area < MIN_AREA) break;
           let counted = area;
@@ -132,10 +166,13 @@ export function buildEnvelopes(ctx = /** @type {any} */ ({}), show = {}) {
           if (!R.length) return;
           /** @param {MultiPoly} poly @param {number|'plane'} t */
           const add = (poly, t) => { if (multiArea(poly) > 1e-6) env.solids.push({ band: i, poly: copy(poly), z0: b.z0, z1: b.z1, top: t }); };
-          if (!plane) return add(R, b.z1);
-          const Q = above(R, plane, b.z0 / 2 + SNAP_MARGIN);
-          add(above(Q, plane, b.z1 / 2 + SNAP_MARGIN), b.z1);
-          add(clipByDistance(Q, plane, b.z0 / 2 + SNAP_MARGIN, b.z1 / 2 + SNAP_MARGIN), 'plane');
+          if (!planes.length) return add(R, b.z1);
+          const Q = above(R, planes, b.z0 / 2 + SNAP_MARGIN);
+          add(above(Q, planes, b.z1 / 2 + SNAP_MARGIN), b.z1);
+          planes.forEach((pl, k) => { // the sloped top belongs to the plane that is lowest there
+            const part = clipByDistance(controlled(Q, planes, k), pl, b.z0 / 2 + SNAP_MARGIN, b.z1 / 2 + SNAP_MARGIN);
+            if (multiArea(part) > 1e-6) env.solids.push({ band: i, poly: copy(part), z0: b.z0, z1: b.z1, top: 'plane', ...(k ? { plane: k } : {}) });
+          });
         });
       } catch {
         warn.set('ENVELOPE_ERROR', 'The envelope could not be computed for this plot.');
@@ -158,12 +195,13 @@ export function envelopeVolume(env, plane = env.plane) {
   let v = 0;
   for (const s of env.solids) {
     if (s.top !== 'plane') { v += multiArea(s.poly) * (s.top - s.z0); continue; }
-    if (!plane) continue;
+    const pl = s.plane ? env.planes?.[s.plane] : plane; // a corner plot has one plane per road
+    if (!pl) continue;
     for (const [outer, ...holes] of s.poly) {
       let sd = 0, sa = 0;
       for (const [r, sign] of /** @type {[import('./types').Ring, number][]} */ ([[outer, 1], ...holes.map((h) => [h, -1])])) {
         const [a, cx, cy] = centroid(r);
-        sa += sign * a; sd += sign * a * dist(plane, [cx, cy]);
+        sa += sign * a; sd += sign * a * dist(pl, [cx, cy]);
       }
       v += 2 * sd - s.z0 * sa;
     }

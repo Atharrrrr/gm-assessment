@@ -24,7 +24,7 @@
   --scene-land:#FAF9F6; --scene-grid:#1E242B; --scene-grid-op:.07; --scene-road:#FFFFFF; --scene-road-casing:#CFD8D4; --scene-water:#CFE3E9; --scene-park:#E6ECEA;
   --scene-context:#FFFFFF; --scene-context-line:#3D4650;
   --scene-plot:#52796F; --scene-road-facing:#1E242B; --scene-setback:#3F6158; --scene-envelope:#52796F;
-  --scene-design-a:#5C9EAD; --scene-design-b:#B5654B;
+  --scene-design-a:#5C9EAD; --scene-design-b:#B5654B; --scene-design-c:#7A6AA8;
   --scene-halo:#FAF9F6; --shade:#1E242B; /* mixed into faces for gentle 3D shading */
   --dim:#55626C; /* dimension lines and ticks */
   /* type */
@@ -60,7 +60,7 @@
   --scene-land:#1E242B; --scene-grid:#FAF9F6; --scene-grid-op:.06; --scene-road:#2D353E; --scene-road-casing:#3B4651; --scene-water:#27424B; --scene-park:#2A3A38;
   --scene-context:#39434D; --scene-context-line:#8E9AA5;
   --scene-plot:#93BDB2; --scene-road-facing:#FAF9F6; --scene-setback:#93BDB2; --scene-envelope:#93BDB2;
-  --scene-design-a:#7DB6C4; --scene-design-b:#D58A70;
+  --scene-design-a:#7DB6C4; --scene-design-b:#D58A70; --scene-design-c:#A898D0;
   --scene-halo:#1E242B; --shade:#0E1216;
   --dim:#A9B5B2;
   --shadow-1:0 1px 1px rgb(0 0 0/.3);
@@ -91,7 +91,7 @@
     --scene-land:#FAF9F6; --scene-grid:#1E242B; --scene-grid-op:.07; --scene-road:#FFFFFF; --scene-road-casing:#CFD8D4; --scene-water:#CFE3E9; --scene-park:#E6ECEA;
     --scene-context:#FFFFFF; --scene-context-line:#3D4650;
     --scene-plot:#52796F; --scene-road-facing:#1E242B; --scene-setback:#3F6158; --scene-envelope:#52796F;
-    --scene-design-a:#5C9EAD; --scene-design-b:#B5654B;
+    --scene-design-a:#5C9EAD; --scene-design-b:#B5654B; --scene-design-c:#7A6AA8;
     --scene-halo:#FAF9F6; --shade:#1E242B; /* mixed into faces for gentle 3D shading */
     --dim:#55626C; /* dimension lines and ticks */
 

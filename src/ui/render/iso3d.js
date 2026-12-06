@@ -21,11 +21,12 @@ export function render(svg, st, c, o2 = {}) {
   const [cx, cy] = plot.length ? centroid(plot) : [0, 0];
   const rot = st.rot * Math.PI / 180, cs = Math.cos(rot), sn = Math.sin(rot);
   const opt = c && step >= 5 ? c.opts[st.opt] : null;
-  const rows = opt ? opt.rows.filter((r) => r.poly.length >= 3) : [];
+  // FEAT-17: a row may hold several masses (r.polys, e.g. twin towers). One mass keeps using r.poly.
+  const rows = opt ? opt.rows.filter((r) => r.poly.length >= 3) : [], polysOf = (/** @type {any} */ r) => (/** @type {number[][][]} */ (r.polys?.length ? r.polys : [r.poly])).filter((p) => p.length >= 3);
   const rotv = (/** @type {number} */ x, /** @type {number} */ y) => [(x - cx) * cs - (y - cy) * sn, (x - cx) * sn + (y - cy) * cs];
   // Fit: the farthest corner from the plot centre and the tallest shape give a box that holds at any turn angle, so the scale does not pulse while you rotate.
   const hasEnv = !!c && step >= 3 && !c.env.blocked, top = Math.max(40, opt ? opt.height : 0, hasEnv ? c.env.hMax : 0); // 40 m floor: a flat design is not blown up
-  const corners = [...plot, ...(hasEnv ? fr(c.env.poly) : []), ...rows.flatMap((r) => fr(r.poly))];
+  const corners = [...plot, ...(hasEnv ? fr(c.env.poly) : []), ...rows.flatMap((r) => polysOf(r).map(fr).flat())];
   const rad = Math.max(plot.length ? 0 : R, ...corners.map((v) => Math.hypot(v[0] - cx, v[1] - cy))) || 1;
   const y0 = -0.707 * rad - 0.85 * top, y1 = 0.707 * rad;
   const mx = o2.bare ? 14 : 52, mt = o2.bare ? 14 : 60, mb = o2.bare ? 14 : 76; // pills sit above the top, side labels at the sides; the bottom label must clear the caption and the turn buttons
@@ -72,10 +73,13 @@ export function render(svg, st, c, o2 = {}) {
     // The FAR line is a capacity line, not a limit: a dashed outline at the height where the floor-area limit is reached.
     if (step >= 3 && !o2.bare && !c.env.blocked && env.length >= 3 && c.env.farZ != null) out.push(flat2(env, c.env.farZ, 'fill:none;stroke:var(--scene-setback);stroke-width:1.5;stroke-dasharray:2 4'));
   }
-  if (opt) rows.forEach((r) => out.push(prism(fr(r.poly), r.z0, r.z1, opt.color, { op: .97, stroke: 'color-mix(in srgb, var(--shade) 30%, transparent)', sw: .8 })));
+  if (opt) { // each mass is stacked on its own, far mass first (painter's order)
+    const nm = Math.max(1, ...rows.map((r) => polysOf(r).length)), depth = (/** @type {number} */ i) => { const q = rotv(...centroid(fr(polysOf(rows[0])[i] ?? polysOf(rows[0])[0]))); return q[0] + q[1]; };
+    [...Array(nm).keys()].sort((p, q) => depth(p) - depth(q)).forEach((i) => rows.forEach((r) => { const m = polysOf(r)[i]; if (m) out.push(prism(fr(m), r.z0, r.z1, opt.color, { op: .97, stroke: 'color-mix(in srgb, var(--shade) 30%, transparent)', sw: .8 })); }));
+  }
   if (!o2.bare && c) {
     if (opt && rows.length) {
-      const q = centroid(fr(rows[rows.length - 1].poly)), [tx, ty] = P(q[0], q[1], opt.height + 4);
+      const q = centroid(fr(polysOf(rows[rows.length - 1])[0])), [tx, ty] = P(q[0], q[1], opt.height + 4);
       out.push(tag(t('iso.opt', { h: fmt(opt.height), n: opt.floors }), tx, ty));
     } else if (step >= 3 && !c.env.blocked && c.env.poly.length >= 3) {
       const q = centroid(fr(c.env.poly)), [tx, ty] = P(q[0], q[1], c.env.hMax + 4);

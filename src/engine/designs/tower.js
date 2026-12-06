@@ -52,9 +52,9 @@ function place(region, T, u, plane) {
 
 /** @param {Envelope} env @param {import('../types').Ring} ring @param {XY} u direction of the long side
  * @param {'condo'|'office'|'hotel'} type @param {number} cap floor limit @param {ReturnType<typeof stack>} st
- * @param {number} [typicalA] most common above-ground plate of design A: B is slimmer (60% of it)
+ * @param {number} [typicalA] most common above-ground plate of design A: B is slimmer (60% of it) @param {number} [osr] zone OSR in % of floor area (default: the ย.10 value)
  * @returns {{ floors: {index:number,z0:number,z1:number,plate:MultiPoly,area:number}[], footprint: MultiPoly, fireLane: number, cover: number } | null} */
-export function tower(env, ring, u, type, cap, st, typicalA) {
+export function tower(env, ring, u, type, cap, st, typicalA, osr) {
   if (!env.slices.length) return null;
   const plot = /** @type {MultiPoly} */ ([[ring]]), A = multiArea(plot), high = env.regime === 'high';
   for (let T = Math.max(MIN_PLATE, Math.min(1200, 0.35 * A, typicalA ? 0.6 * typicalA : Infinity)); ; T = Math.max(MIN_PLATE, T * 0.9)) {
@@ -75,7 +75,7 @@ export function tower(env, ring, u, type, cap, st, typicalA) {
         floors.push({ index, z0, z1, plate, area: T });
       }
       const lane = high ? fireLane(plate, plot) : 0;
-      if (floors.length && openTest(type, A, floors.length * T, T, lane).pass) return { floors, footprint: plate, fireLane: lane, cover: T };
+      if (floors.length && openTest(type, A, floors.length * T, T, lane, osr).pass) return { floors, footprint: plate, fireLane: lane, cover: T };
     }
     if (T <= MIN_PLATE) return null;
   }

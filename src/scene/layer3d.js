@@ -5,7 +5,7 @@ import { makeFrame, envelopeMesh, designMesh, triCount } from './mesh.js';
 
 /** @typedef {typeof import('three')} Three */
 const ID = 'dina-3d';
-const VARS = { env: '--scene-envelope', far: '--scene-setback', a: '--scene-design-a', b: '--scene-design-b', line: '--shade' };
+const VARS = { env: '--scene-envelope', far: '--scene-setback', a: '--scene-design-a', b: '--scene-design-b', c: '--scene-design-c', line: '--shade' };
 
 /** Colours from the design-system tokens, read now so the layer follows light and dark. */
 function readColours() {
@@ -15,7 +15,7 @@ function readColours() {
 
 /** Build the scene objects for one set of inputs. `tally` counts live geometries and materials, so tests can see leaks.
  * @param {Three} T @param {{ env: ReturnType<typeof envelopeMesh>, design: ReturnType<typeof designMesh> }} m
- * @param {ReturnType<typeof readColours>} cols @param {'A'|'B'} key @param {{ geometries: number, materials: number }} tally */
+ * @param {ReturnType<typeof readColours>} cols @param {'A'|'B'|'C'} key @param {{ geometries: number, materials: number }} tally */
 export function buildGroup(T, m, cols, key, tally) {
   const group = new T.Group();
   /** @param {number[]} pos @param {number[]} [shade] @param {string} [base] */
@@ -33,7 +33,7 @@ export function buildGroup(T, m, cols, key, tally) {
   const add = (/** @type {any} */ o, /** @type {number} */ order) => { o.frustumCulled = false; o.renderOrder = order; group.add(o); };
   const lines = (/** @type {number[]} */ pos, /** @type {string} */ color, /** @type {number} */ opacity) => new T.LineSegments(geo(pos), mat(T.LineBasicMaterial, { color, transparent: true, opacity }));
   if (m.design) { // opaque, drawn first
-    add(new T.Mesh(geo(m.design.tris.pos, m.design.tris.shade, key === 'A' ? cols.a : cols.b), mat(T.MeshBasicMaterial, { vertexColors: true, side: T.DoubleSide })), 1);
+    add(new T.Mesh(geo(m.design.tris.pos, m.design.tris.shade, cols[/** @type {'a'|'b'|'c'} */ (key.toLowerCase())]), mat(T.MeshBasicMaterial, { vertexColors: true, side: T.DoubleSide })), 1);
     add(lines(m.design.lines, cols.line, 0.35), 2);
   }
   if (m.env) {

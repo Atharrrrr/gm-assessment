@@ -1,6 +1,7 @@
 // @ts-check
 // FEAT-01 / FEAT-03: the plot, the road edge and the envelope footprint as MapLibre GeoJSON layers.
 // The builders are pure (no map, no DOM) so tests can run them. Local metres convert to lng/lat with the engine projection.
+import { t } from '../ui/i18n.js';
 import { makeProjection } from '../engine/geo/project.js';
 
 /** @typedef {import('../engine/types').LngLat} LngLat */
@@ -18,12 +19,15 @@ export const plotFeatures = (plot) => (plot.length >= 3 ? fc([{ type: 'Feature',
 /** The road side as a line. `edge` is the input (plot) index. @param {LngLat[]} plot @param {number} edge */
 export const roadFeatures = (plot, edge) => (plot.length >= 3 && edge >= 0 && edge < plot.length
   ? fc([{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [plot[edge], plot[(edge + 1) % plot.length]] } }]) : EMPTY);
+/** The second road side as a line with the label "Road 2". Empty when there is no second road. @param {LngLat[]} plot @param {number} edge @param {number} first the first road side @param {string} [label] */
+export const road2Features = (plot, edge, first, label = 'Road 2') => (edge !== first && plot.length >= 3 && edge >= 0 && edge < plot.length
+  ? fc([{ type: 'Feature', properties: { label }, geometry: { type: 'LineString', coordinates: [plot[edge], plot[(edge + 1) % plot.length]] } }]) : EMPTY);
 /** The ground plate of the envelope (empty when no building is allowed). `c.env.poly` is a local ring.
  * @param {{ env: { poly: [number, number][], blocked: string|null } }|null} c @param {LngLat|undefined} origin */
 export const envFeatures = (c, origin) => (c && origin && !c.env.blocked && c.env.poly.length >= 3
   ? fc([{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ringToLngLat(c.env.poly, origin)] } }]) : EMPTY);
 
-export const SRC = { plot: 'dina-plot', road: 'dina-road', env: 'dina-env' };
+export const SRC = { plot: 'dina-plot', road: 'dina-road', road2: 'dina-road2', env: 'dina-env' };
 
 /** Theme colours come from the CSS tokens, so the map follows light and dark. */
 function colours() {
@@ -40,13 +44,18 @@ export function installLayers(map) {
   map.addLayer({ id: 'dina-plot-line', type: 'line', source: SRC.plot, paint: { 'line-color': c.plot, 'line-width': 3 } });
   map.addLayer({ id: 'dina-road-halo', type: 'line', source: SRC.road, paint: { 'line-color': c.halo, 'line-width': 9 } });
   map.addLayer({ id: 'dina-road-line', type: 'line', source: SRC.road, paint: { 'line-color': c.road, 'line-width': 5 } });
+  // FEAT-16b: the second road side has the same style. Its label follows the line.
+  map.addLayer({ id: 'dina-road2-halo', type: 'line', source: SRC.road2, paint: { 'line-color': c.halo, 'line-width': 9 } });
+  map.addLayer({ id: 'dina-road2-line', type: 'line', source: SRC.road2, paint: { 'line-color': c.road, 'line-width': 5 } });
+  map.addLayer({ id: 'dina-road2-label', type: 'symbol', source: SRC.road2, layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-offset': [0, -1.2] }, paint: { 'text-color': c.road, 'text-halo-color': c.halo, 'text-halo-width': 1.5 } });
 }
 /** Re-read the theme colours after a light or dark switch. @param {import('maplibre-gl').Map} map */
 export function retheme(map) {
   if (!map.getLayer('dina-plot-line')) return;
   const c = colours();
   for (const [id, prop, col] of /** @type {const} */ ([['dina-env-fill', 'fill-color', c.env], ['dina-env-line', 'line-color', c.set], ['dina-plot-fill', 'fill-color', c.plot],
-    ['dina-plot-line', 'line-color', c.plot], ['dina-road-halo', 'line-color', c.halo], ['dina-road-line', 'line-color', c.road]])) map.setPaintProperty(id, prop, col);
+    ['dina-plot-line', 'line-color', c.plot], ['dina-road-halo', 'line-color', c.halo], ['dina-road-line', 'line-color', c.road],
+    ['dina-road2-halo', 'line-color', c.halo], ['dina-road2-line', 'line-color', c.road], ['dina-road2-label', 'text-color', c.road], ['dina-road2-label', 'text-halo-color', c.halo]])) map.setPaintProperty(id, prop, col);
 }
 /** Push the current state into the sources. `showPlot` is false while terra-draw shows the plot itself.
  * @param {import('maplibre-gl').Map} map @param {import('../state/store.js').State} st @param {ReturnType<typeof import('../state/viewmodel.js').toViewModel>} c @param {boolean} [showPlot] */
@@ -56,5 +65,6 @@ export function updateLayers(map, st, c, showPlot = true) {
   const on = st.step >= 2 && st.site;
   src(SRC.plot).setData(on && showPlot ? plotFeatures(st.plot) : EMPTY);
   src(SRC.road).setData(on ? roadFeatures(st.plot, st.roadEdge) : EMPTY);
+  src(SRC.road2).setData(on ? road2Features(st.plot, st.roadEdge2, st.roadEdge, t('c.road2')) : EMPTY);
   src(SRC.env).setData(on && st.step >= 3 ? envFeatures(c, st.result?.ok ? st.result.site.origin : undefined) : EMPTY);
 }

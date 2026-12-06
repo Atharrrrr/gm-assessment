@@ -31,7 +31,8 @@ export function stack(env, groundF2f, f2f, parapet) {
   const bands = env.bands.map((b, i) => ({ z0: b.z0, z1: env.regime === 'high' && i === env.bands.length - 1 ? Infinity : b.z1 }));
   /** @type {Map<number, MultiPoly>} */ const bandRegion = new Map();
   /** @type {Map<string, MultiPoly>} */ const regions = new Map();
-  const limit = env.regime === 'low' ? P.hrHeight : Infinity, plane = env.plane;
+  // FEAT-16b: a corner plot has one road plane per road. Every plane applies (the lowest limit wins).
+  const limit = env.regime === 'low' ? P.hrHeight : Infinity, planes = env.planes?.length ? env.planes : env.plane ? [env.plane] : [];
   /** Region of one band: the union of its solids (the flat and the sloped part). @param {number} i */
   const band = (i) => {
     let r = bandRegion.get(i);
@@ -43,7 +44,21 @@ export function stack(env, groundF2f, f2f, parapet) {
     return r;
   };
   /** @param {MultiPoly} mp */
-  const minD = (mp) => (plane ? Math.min(...mp.flatMap((p) => p[0].map((q) => plane.nx * q[0] + plane.ny * q[1] + plane.c))) : Infinity);
+  const minD = (mp) => Math.min(Infinity, ...planes.flatMap((l) => mp.flatMap((p) => p[0].map((q) => l.nx * q[0] + l.ny * q[1] + l.c))));
+  /** One plane: keep the part of the plate with distance >= dMin. @param {MultiPoly} plate @param {NonNullable<Envelope['plane']>} plane @param {number} dMin @returns {MultiPoly} */
+  const cut1 = (plate, plane, dMin) => {
+    const d1 = Math.min(...plate.flatMap((p) => p[0].map((q) => plane.nx * q[0] + plane.ny * q[1] + plane.c)));
+    // shortcut: a plate whose lowest vertex already passes is reused as is (no clip)
+    if (!plate.length || d1 >= dMin + 1e-6) return plate;
+    if (plate.length === 1 && plate[0].length === 1 && convex(plate[0][0])) { // the common case: one convex ring
+      const r = halfPlane(plate[0][0], plane, dMin);
+      return r.length >= 3 ? [[r]] : [];
+    }
+    const r = clipByDistance(plate, plane, dMin);
+    // polygon-clipping can fail (empty result) when the plane line meets vertices exactly, for example at 45 degrees. If some vertex
+    // is above the limit the empty result is wrong: retry a little higher (the safe side).
+    return r.length || Math.max(...plate.flatMap((p) => p[0].map((q) => plane.nx * q[0] + plane.ny * q[1] + plane.c))) <= dMin + 1e-6 ? r : clipByDistance(plate, plane, dMin + 0.0007);
+  };
   return {
     /** Floor k: ground floor is groundF2f high, the others f2f (as in the envelope). @param {number} k */
     level(k) { const z0 = k === 0 ? 0 : groundF2f + (k - 1) * f2f; return { index: k, z0, z1: z0 + (k === 0 ? groundF2f : f2f) }; },
@@ -66,19 +81,10 @@ export function stack(env, groundF2f, f2f, parapet) {
      * @param {MultiPoly} plate @param {number} z1 */
     cut(plate, z1) {
       const dMin = (z1 + parapet) / 2 + SNAP_MARGIN;
-      // shortcut: a plate whose lowest vertex already passes is reused as is (no clip)
-      if (!plane || !plate.length || minD(plate) >= dMin + 1e-6) return plate;
-      if (plate.length === 1 && plate[0].length === 1 && convex(plate[0][0])) { // the common case: one convex ring
-        const r = halfPlane(plate[0][0], plane, dMin);
-        return r.length >= 3 ? [[r]] : [];
-      }
-      const r = clipByDistance(plate, plane, dMin);
-      // polygon-clipping can fail (empty result) when the plane line meets vertices exactly, for example at 45 degrees. If some vertex
-      // is above the limit the empty result is wrong: retry a little higher (the safe side).
-      return r.length || Math.max(...plate.flatMap((p) => p[0].map((q) => plane.nx * q[0] + plane.ny * q[1] + plane.c))) <= dMin + 1e-6 ? r : clipByDistance(plate, plane, dMin + 0.0007);
+      return planes.reduce((p, l) => (p.length ? cut1(p, l, dMin) : p), plate);
     },
     /** Highest top level z1 a plate with lowest plane distance d can reach. @param {number} d */
-    planeTop: (d) => (plane ? 2 * d - parapet - 2 * SNAP_MARGIN : Infinity),
+    planeTop: (d) => (planes.length ? 2 * d - parapet - 2 * SNAP_MARGIN : Infinity),
     minD,
   };
 }
