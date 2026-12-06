@@ -22,11 +22,16 @@ export function render(svg, st, c, o2 = {}) {
   const rot = st.rot * Math.PI / 180, cs = Math.cos(rot), sn = Math.sin(rot);
   const opt = c && step >= 5 ? c.opts[st.opt] : null;
   const rows = opt ? opt.rows.filter((r) => r.poly.length >= 3) : [];
-  const tall = Math.max(40, opt ? opt.height : 0, c && step >= 3 && !c.env.blocked ? c.env.hMax : 0);
-  const sc = Math.min(W * 0.46 / (1.22 * R), (H - 70) / (0.85 * tall + 0.8 * R));
-  const oy = H / 2 + 0.425 * tall * sc + 10;
   const rotv = (/** @type {number} */ x, /** @type {number} */ y) => [(x - cx) * cs - (y - cy) * sn, (x - cx) * sn + (y - cy) * cs];
-  const P = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z) => { const [a, b] = rotv(x, y); return [(W / 2 + (a - b) * 0.866 * sc).toFixed(1), (oy + (a + b) * 0.5 * sc - z * 0.85 * sc).toFixed(1)]; };
+  // Fit: the farthest corner from the plot centre and the tallest shape give a box that holds at any turn angle, so the scale does not pulse while you rotate.
+  const hasEnv = !!c && step >= 3 && !c.env.blocked, top = Math.max(40, opt ? opt.height : 0, hasEnv ? c.env.hMax : 0); // 40 m floor: a flat design is not blown up
+  const corners = [...plot, ...(hasEnv ? fr(c.env.poly) : []), ...rows.flatMap((r) => fr(r.poly))];
+  const rad = Math.max(plot.length ? 0 : R, ...corners.map((v) => Math.hypot(v[0] - cx, v[1] - cy))) || 1;
+  const y0 = -0.707 * rad - 0.85 * top, y1 = 0.707 * rad;
+  const mx = o2.bare ? 14 : 52, mt = o2.bare ? 14 : 60, mb = o2.bare ? 14 : 76; // pills sit above the top, side labels at the sides; the bottom label must clear the caption and the turn buttons
+  const sc = Math.max(0.01, Math.min((W - 2 * mx) / (2.45 * rad), (H - mt - mb) / (y1 - y0), 12)) * (o2.zoom || 1), ox = W / 2;
+  const oy = mt + (H - mt - mb - (y1 - y0) * sc) / 2 - y0 * sc;
+  const P = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z) => { const [a, b] = rotv(x, y); return [(ox + (a - b) * 0.866 * sc).toFixed(1), (oy + (a + b) * 0.5 * sc - z * 0.85 * sc).toFixed(1)]; };
   const pp = (/** @type {number[][]} */ poly, /** @type {number} */ z) => poly.map((v) => P(v[0], v[1], z).join(',')).join(' ');
 
   /** One <g> with the visible side faces (far to near) and the top face. z1: one height, or one per corner. */

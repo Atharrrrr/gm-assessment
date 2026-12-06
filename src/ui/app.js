@@ -2,10 +2,12 @@
 // FEAT-01..04: the app shell. Top bar, stepper, panel, canvas (the real map plus the 3D and plan views), dialogs and event wiring.
 // Views only read the store. The shell is built again when the language changes. The store keeps all state.
 import { h, s, icon, fmt, announce } from './dom.js';
+import { engineText, rowLabel } from './checks.js';
 import { t, initLang, getLang, setLang, onLang } from './i18n.js';
 import { plotMetres, area } from './geom.js';
 import { longestSide } from './format.js';
 import { toViewModel } from '../state/viewmodel.js';
+import { problemOf } from '../state/problem.js';
 import { installLayers, updateLayers, retheme } from '../scene/layers.js';
 import { fitPlot, edgeAt } from '../scene/map.js';
 import { createDrawing } from '../scene/draw.js';
@@ -52,11 +54,24 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   let installed = false, /** @type {any[] | null} */ layerKey = null;
   const install = () => { if (installed || !map.isStyleLoaded()) return; installed = true; installLayers(map); schedule(); };
   map.on('load', install); map.on('styledata', install); install();
+  // A style or tile failure is only a message: the plot and the SVG views do not need the map tiles.
+  let mapFail = false;
+  // Only the base map counts: the style itself, or the vector tiles failing 3 times in a row. One missing tile, glyph or image is ignored.
+  let tileErr = 0;
+  const baseSrc = (/** @type {any} */ e) => !!e.sourceId && /** @type {any} */ (map.getSource(e.sourceId))?.type === 'vector';
+  const styleDown = () => { try { return !map.getStyle()?.layers?.length; } catch { return true; } };
+  map.on('error', (/** @type {any} */ e) => {
+    if (baseSrc(e)) tileErr++;
+    if (!mapFail && ((baseSrc(e) && tileErr >= 3) || (!e.sourceId && !e.tile && styleDown()))) { mapFail = true; schedule(); }
+  });
+  map.on('data', (/** @type {any} */ e) => { if (e.dataType === 'source' && e.isSourceLoaded && baseSrc(e)) { tileErr = 0; if (mapFail) { mapFail = false; schedule(); } } });
   mapEl.setAttribute('aria-label', t('map.aria'));
 
   let applied = /** @type {''|'draw'|'edit'} */ (''), pushed = /** @type {any} */ (null), chain = Promise.resolve();
+  let lastReject = 0;
   const drawing = createDrawing(map, {
     onDragStart: () => S.checkpoint(),
+    onReject: () => { const now = Date.now(); if (now - lastReject < 300) return; lastReject = now; S.set({ plotError: t('s.err.bad') }); announce(t('s.err.bad')); }, // one rejected finish can call twice
     onPlot: (ring, how) => {
       pushed = ring;
       if (how === 'draw') {
@@ -104,7 +119,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   const dlgSet = mkDialog('dlg-settings'), dlgHelp = mkDialog('dlg-help');
   const openDlg = (/** @type {HTMLDialogElement} */ d, /** @type {string} */ openerId) => { d.dataset.opener = openerId; d.showModal(); d.scrollTop = 0; /** @type {HTMLElement} */ (d.querySelector('h2')).focus({ preventScroll: true }); };
   const closeBtn = (/** @type {HTMLDialogElement} */ d) => h('div', { class: 'dlg-foot' }, h('button', { type: 'button', class: 'btn primary', onclick: () => d.close() }, t('btn.close')));
-  function applyTheme(/** @type {string} */ v) { document.documentElement.dataset.theme = v; try { localStorage.setItem('dina.theme', v); } catch { /* private mode */ } retheme(map); schedule(); }
+  function applyTheme(/** @type {string} */ v) { document.documentElement.dataset.theme = v; try { localStorage.setItem('dina.theme', v); } catch { /* private mode */ } retheme(map); drawing.recolour(); schedule(); }
   const radios = (/** @type {string} */ name, /** @type {string[][]} */ opts, /** @type {string} */ cur, /** @type {(v: string) => void} */ on) => h('div', {}, opts.map(([v, tx, lang]) => h('label', {}, h('input', { type: 'radio', name, value: v, checked: v === cur, onchange: () => on(v) }), h('span', { lang }, tx))));
   function fillSettings() {
     const a = /** @type {HTMLInputElement} */ (document.activeElement), had = dlgSet.contains(a) && a.name ? a.name + '|' + a.value : '';
@@ -157,12 +172,13 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
     /* panel */
     const eyebrow = h('span', { class: 'eyebrow' }), fillBar = h('i'), prog = h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 1, 'aria-valuemax': 6, 'aria-label': t('nav.progress') }, fillBar);
     const title = h('h2', { id: 'step-title', tabindex: -1 }), what = h('p', { class: 'what' }), whyP = h('p', {}), why = h('details', { class: 'why' }, h('summary', {}, t('why.sum')), whyP);
-    const summary = h('div', { class: 'sumrow' }), body = h('div', { class: 'p-body' });
+    const summary = h('div', { class: 'sumrow' }), notice = h('div', { class: 'note warn problem', role: 'alert' }), body = h('div', { class: 'p-body' });
+    notice.hidden = true;
     VIEWS.forEach((v) => { const el = h('section', { class: 'view', 'aria-labelledby': 'step-title' }); body.append(el); updaters.push([el, v.mount(el, ctx)]); });
     const hint = h('p', { class: 'blocked', role: 'status' }), back = h('button', { type: 'button', class: 'btn', onclick: () => go(S.get().step - 1) }, icon('left', 16), t('btn.back')),
       next = h('button', { type: 'button', class: 'btn primary', id: 'btn-primary', onclick: () => { const n = S.get().step; if (n === 6) ctx.openReport(); else go(n + 1); } });
     const panel = h('aside', { class: 'panel', 'aria-label': t('nav.panel') },
-      h('div', { class: 'p-scroll' }, h('div', { class: 'p-head' }, h('div', { class: 'p-meta' }, eyebrow, prog), title, what, why), summary, body),
+      h('div', { class: 'p-scroll' }, h('div', { class: 'p-head' }, h('div', { class: 'p-meta' }, eyebrow, prog), title, what, why), summary, notice, body),
       h('footer', { class: 'p-foot' }, hint, h('div', { class: 'row' }, back, next)));
 
     /* canvas: the real map, then the 3D and plan views drawn over it */
@@ -214,6 +230,15 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
       if (n >= 3 && st.plot.length >= 3) sum.push(sb(t('sum.plot', { a: fmt(area(plotMetres(st.plot))), w: fmt(st.roadWidth, st.roadWidth % 1 ? 1 : 0) }), 2));
       if (n >= 5) sum.push(sb(t('sum.intent', { type: t('i.type.' + st.intent.type), n: st.intent.floors }), 4));
       summary.replaceChildren(...sum); summary.hidden = !sum.length;
+      const pb = n >= 3 ? problemOf(st) : '', pk = pb + getLang() + (pb === 'engine' ? /** @type {any} */ (st.result).error : '');
+      if (notice.dataset.k !== pk) { // blocking problems: say what is wrong and give one button to fix it
+        notice.dataset.k = pk;
+        const msg = pb === 'road' ? t('err.road') : pb === 'crash' ? t('err.worker') : pb === 'engine' ? t('err.engine', { e: engineText(/** @type {any} */ (st.result).error) }) : '';
+        // a dead worker cannot restart; reload keeps the plot and inputs (they live in the hash)
+        const act = pb === 'crash' ? [t('err.retry'), () => location.reload()] : pb ? [t('err.road.btn'), () => go(2)] : null;
+        notice.replaceChildren(...(act ? [icon('alert', 18), h('div', {}, h('p', {}, msg), h('button', { type: 'button', class: 'btn sm', onclick: act[1] }, act[0]))] : []));
+      }
+      notice.hidden = !pb;
       const why1 = reasonBlocked(st, n + 1);
       back.disabled = n === 1; next.disabled = (n < 6 && !!why1) || (n === 6 && !(c && c.opts.A && c.opts.B));
       next.replaceChildren(...(n < 6 ? [t('btn.next', { name: t(`step.${n + 1}.${phone() ? 'short' : 'name'}`) }), icon('right', 16)] : [icon('export', 16), t('btn.export')]));
@@ -235,9 +260,10 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
         tool('undo', t('tl.undo'), () => S.undo(), { off: !st.undoN }), tool('redo', t('tl.redo'), () => S.redo(), { off: !st.redoN }),
         tool('trash', /** @type {any} */ (st).clearArm ? t('tl.clear2') : t('tl.clear'), siteTools.clear));
       const blocked = n >= 3 && c && c.env.blocked;
-      const cvText = n === 1 && !st.site ? t('cv.h1') : n === 2 && st.view === 'map' ? (st.tool === 'draw' ? t('cv.draw') : st.tool === 'edit' ? t('cv.edit') : t('cv.idle')) : blocked ? /** @type {string} */ (c?.env.blocked) : n >= 3 && n < 5 && st.view === '3d' && c && c.env.cap == null ? t('iso.env.note') : '';
-      if (cvHint.textContent !== cvText) cvHint.textContent = cvText;
-      cvHint.hidden = !cvText; canvas.classList.toggle('is-plan', st.view === 'plan'); canvas.classList.toggle('has-tools', showTools);
+      const cvText = n === 1 && !st.site ? t('cv.h1') : n === 2 && st.view === 'map' ? (st.tool === 'draw' ? t('cv.draw') : st.tool === 'edit' ? t('cv.edit') : t('cv.idle')) : blocked ? engineText(/** @type {string} */ (c?.env.blocked)) : n >= 3 && n < 5 && st.view === '3d' && c && c.env.cap == null ? t('iso.env.note') : '';
+      const cvAll = [cvText, mapFail && st.view === 'map' ? t('err.map') : ''].filter(Boolean).join(' ');
+      if (cvHint.textContent !== cvAll) cvHint.textContent = cvAll;
+      cvHint.hidden = !cvAll; canvas.classList.toggle('is-plan', st.view === 'plan'); canvas.classList.toggle('has-tools', showTools);
       /** @type {any} */ let lvl = null;
       if (st.view === '3d') renderIso(svg3, st, c);
       else if (st.view === 'plan' && c) lvl = renderPlan(svgPl, st, c);
@@ -250,7 +276,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
       const showPlot = !(applied === 'edit' && n === 2), lk = [st.plot, st.roadEdge, st.step, st.site, st.result, c, showPlot];
       if (installed && st.view === 'map' && (!layerKey || lk.some((v, i) => v !== /** @type {any[]} */ (layerKey)[i]))) { layerKey = lk; updateLayers(map, st, c, showPlot); }
       const on3d = installed && layer3d.sync(st, c, reduced());
-      cap.textContent = st.view === 'plan' ? (lvl ? t('cap.plan', { l: lvl.label, a: fmt(lvl.per), n: lvl.floors }) : '') : t(st.view === 'map' && on3d ? 'cap.map3' : 'cap.' + st.view);
+      cap.textContent = st.view === 'plan' ? (lvl ? t('cap.plan', { l: rowLabel(lvl), a: fmt(lvl.per), n: lvl.floors }) : '') : t(st.view === 'map' && on3d ? 'cap.map3' : 'cap.' + st.view);
       const zt = zone.status === 'idle' ? '' : discover.zoneParts().join(' ');
       if (statusEl.textContent !== zt) statusEl.textContent = zt;
       notify(st);

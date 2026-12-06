@@ -4,10 +4,18 @@
 
 /** @typedef {import('../engine/types').LngLat} LngLat */
 const MIN_AREA_M2 = 100;
+// Draw tool colours come from the design tokens. Hex only: terra-draw needs it. They are read when the tool loads and on a theme switch (recolour).
+const col = { plot: '#52796F', halo: '#FAF9F6' };
+const readColours = () => { const cs = getComputedStyle(document.documentElement); col.plot = cs.getPropertyValue('--scene-plot').trim() || col.plot; col.halo = cs.getPropertyValue('--scene-halo').trim() || col.halo; };
+const plot = () => /** @type {any} */ (col.plot), halo = () => /** @type {any} */ (col.halo);
+const POLY_STYLE = { fillColor: plot, fillOpacity: 0.18, outlineColor: plot, outlineWidth: 3, closingPointColor: plot, closingPointWidth: 6, closingPointOutlineColor: halo, closingPointOutlineWidth: 2,
+  snappingPointColor: plot, snappingPointOutlineColor: halo, editedPointColor: plot, editedPointOutlineColor: halo };
+const SELECT_STYLE = { selectedPolygonColor: plot, selectedPolygonFillOpacity: 0.18, selectedPolygonOutlineColor: plot, selectedPolygonOutlineWidth: 3,
+  selectionPointColor: plot, selectionPointOutlineColor: halo, selectionPointOutlineWidth: 2, midPointColor: halo, midPointOutlineColor: plot, midPointOutlineWidth: 2 };
 
 /**
  * @param {import('maplibre-gl').Map} map
- * @param {{ onPlot(ring: LngLat[], how: 'draw'|'edit'): void, onDragStart(): void }} hooks
+ * @param {{ onPlot(ring: LngLat[], how: 'draw'|'edit'): void, onDragStart(): void, onReject(): void }} hooks
  */
 export function createDrawing(map, hooks) {
   /** @type {any} */ let draw = null;
@@ -17,16 +25,20 @@ export function createDrawing(map, hooks) {
   const ringOf = (/** @type {any} */ f) => /** @type {LngLat[]} */ (f.geometry.coordinates[0].slice(0, -1));
 
   async function load() {
+    readColours();
     const [td, ad] = await Promise.all([import('terra-draw'), import('terra-draw-maplibre-gl-adapter')]);
     // A new shape must not cross itself and must cover at least 100 m².
     const valid = (/** @type {any} */ f) => { const a = td.ValidateMinAreaSquareMeters(f, MIN_AREA_M2); return a.valid ? td.ValidateNotSelfIntersecting(f) : a; };
     // terra-draw validates every update; a half-drawn polygon has ~0 area, so check a new drawing only when it closes.
-    const validDraw = (/** @type {any} */ f, /** @type {any} */ ctx) => (ctx?.updateType === 'finish' ? valid(f) : { valid: true });
+    // A rejected finish keeps the shape open; tell the user why nothing happened.
+    const validDraw = (/** @type {any} */ f, /** @type {any} */ ctx) => { if (ctx?.updateType !== 'finish') return { valid: true }; const r = valid(f); if (!r.valid) hooks.onReject(); return r; };
+    // Edit mode: a corner drag that ends in a bad shape snaps back; say why (once per drag end, not on every move).
+    const validEdit = (/** @type {any} */ f, /** @type {any} */ ctx) => { const r = valid(f); if (!r.valid && ctx?.updateType === 'commit') hooks.onReject(); return r; };
     const d = new td.TerraDraw({
       adapter: new ad.TerraDrawMapLibreGLAdapter({ map }),
       modes: [
-        new td.TerraDrawPolygonMode({ validation: validDraw }),
-        new td.TerraDrawSelectMode({ allowManualDeselection: false, flags: { polygon: { feature: { validation: valid, coordinates: { midpoints: { draggable: true }, draggable: true, deletable: true } } } } }),
+        new td.TerraDrawPolygonMode({ validation: validDraw, styles: POLY_STYLE }),
+        new td.TerraDrawSelectMode({ allowManualDeselection: false, styles: SELECT_STYLE, flags: { polygon: { feature: { validation: validEdit, coordinates: { midpoints: { draggable: true }, draggable: true, deletable: true } } } } }),
       ],
     });
     /** @type {any} */ (d).on('finish', (/** @type {string} */ fid, /** @type {any} */ ctx) => {
@@ -54,6 +66,12 @@ export function createDrawing(map, hooks) {
       return run;
     },
     get editing() { return !!id; },
+    /** Re-read the theme colours (after a light or dark switch) and repaint the tool. */
+    recolour() {
+      readColours();
+      if (!draw) return;
+      draw.updateModeOptions('polygon', { styles: POLY_STYLE }); draw.updateModeOptions('select', { styles: SELECT_STYLE });
+    },
   };
 
   async function apply(/** @type {''|'draw'|'edit'} */ tool, /** @type {LngLat[]} */ plot) {

@@ -1,22 +1,35 @@
 // @ts-check
 // FEAT-04 (display toggles) / FEAT-05 (rules): step 3. Show the rules before any result. Each switch changes the envelope in 3D.
 import { h, icon, chip, tagChip, fmt } from '../dom.js';
-import { t, getLang } from '../i18n.js';
+import { t, getLang, has } from '../i18n.js';
+import { engineText } from '../checks.js';
 import { ruleValue, isShortValue } from '../format.js';
 import { zone } from '../zone.js';
+import { params as P } from '../../engine/rules/bkk-2556-y10.js';
 import { zoneParts } from './discover.js';
 
 const TOGGLES = /** @type {const} */ (['setbacks', 'roadPlane', 'highrise', 'far']);
 
+/** Thai text of one rule field when it exists, else the engine text. @param {import('../../engine/types').RuleRow} r @param {'n'|'v'|'u'|'note'|'a'} f @param {string} en */
+const field = (r, f, en) => (getLang() === 'th' && has(`rule.${r.id}.${f}`) ? t(`rule.${r.id}.${f}`, { ...P, gfaXl: fmt(P.gfaXl) }) : en);
+
+/** @param {import('../../engine/types').RuleRow} r */
+export function ruleView(r) {
+  const th = getLang() === 'th', code = /\((L-\d)\)/.exec(r.instrument)?.[1] ?? r.instrument;
+  const instr = th && has('rule.i.' + code) ? t('rule.i.' + code) + (/\(L-\d\)/.test(r.instrument) ? ` (${code})` : '') : r.instrument;
+  const article = th ? field(r, 'a', r.article.replace(/\bpara\b/, t('r.para'))) : r.article;
+  return { name: field(r, 'n', th && r.nameTh ? r.nameTh : r.nameEn), value: field(r, 'v', String(r.value)), unit: field(r, 'u', r.unit), note: field(r, 'note', r.note ?? ''), instr, article };
+}
+
 /** @param {import('../../engine/types').RuleRow} r */
 function ruleCard(r) {
-  const short = isShortValue(r), th = getLang() === 'en' && r.nameTh ? h('span', { class: 'th-name', lang: 'th' }, r.nameTh) : null; // English mode shows the Thai official term too
+  const x = ruleView(r), short = isShortValue({ value: x.value }), th = getLang() === 'en' && r.nameTh ? h('span', { class: 'th-name', lang: 'th' }, r.nameTh) : null; // English mode shows the Thai official term too
   return h('details', { class: 'rule' },
-    h('summary', {}, h('span', { class: 'rule-main' }, h('b', {}, getLang() === 'th' && r.nameTh ? r.nameTh : r.nameEn), th),
-      short ? h('span', { class: 'rule-val' }, h('b', {}, ruleValue(r))) : null),
-    short ? null : h('p', { class: 'rule-why' }, ruleValue(r)),
-    r.note ? h('p', { class: 'rule-why' }, r.note) : null,
-    h('div', { class: 'rule-foot' }, tagChip(r.tag), h('small', {}, t('r.src2', { i: r.instrument, a: r.article }))));
+    h('summary', {}, h('span', { class: 'rule-main' }, h('b', {}, x.name), th),
+      short ? h('span', { class: 'rule-val' }, h('b', {}, ruleValue({ value: x.value, unit: x.unit }))) : null),
+    short ? null : h('p', { class: 'rule-why' }, ruleValue({ value: x.value, unit: x.unit })),
+    x.note ? h('p', { class: 'rule-why' }, x.note) : null,
+    h('div', { class: 'rule-foot' }, tagChip(r.tag), h('small', {}, t('r.src2', { i: x.instr, a: x.article }))));
 }
 
 /** @param {HTMLElement} el @param {import('../app.js').Ctx} ctx */
@@ -42,7 +55,7 @@ export function mount(el, { store }) {
     if (callout.dataset.k !== lowKey) callout.dataset.k = lowKey, callout.replaceChildren(icon('alert', 18), h('div', {}, h('b', {}, t('r.low')), ' ', t('r.low.t', { w: fmt(st.roadWidth, 1) }), ' ', chip(t('chip.asm'), 'assumed')));
     const zk = zone.status === 'idle' ? '' : zoneParts().join(' ') + zone.status + getLang();
     if (zoneBox.dataset.k !== zk) zoneBox.dataset.k = zk, zoneBox.replaceChildren(...(zone.status === 'idle' ? [] : [...zoneParts(), ' ', zone.status === 'ok' ? chip(t('chip.official'), 'ver') : '']));
-    effect.replaceChildren(...(c ? (c.env.blocked ? [h('p', { class: 'inline-warn' }, icon('alert', 16), ' ', c.env.blocked)]
+    effect.replaceChildren(...(c ? (c.env.blocked ? [h('p', { class: 'inline-warn' }, icon('alert', 16), ' ', engineText(c.env.blocked))]
       : [h('div', {}, h('span', { class: 'lbl' }, t('r.env.h')), isFinite(c.env.hLaw) ? h('b', { class: 'kpi-num sm' }, fmt(c.env.hLaw), h('small', {}, ' m')) : h('b', { class: 'kpi-num sm' }, t('r.env.none'))),
         h('div', {}, h('span', { class: 'lbl' }, t('r.env.a')), h('b', { class: 'kpi-num sm' }, fmt(c.env.area), h('small', {}, ' m²'))),
         c.env.cap == null ? h('p', { class: 'hint' }, t('iso.env.note')) : '', c.env.farZ != null ? h('p', { class: 'hint' }, t('r.far.t', { h: fmt(c.env.farZ) })) : '']) : [t('r.nodraw')]));

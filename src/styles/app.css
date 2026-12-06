@@ -416,3 +416,4 @@ svg.plan{background:var(--surface);touch-action:auto}
   .pill-btn,.btn.sm,.btn.link,.vtable button,.vtable input,.sumchip{min-height:44px}
   .step{min-width:44px;justify-content:center}
 }
+.problem p{margin:0 0 var(--s-2)}

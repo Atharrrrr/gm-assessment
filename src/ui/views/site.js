@@ -3,6 +3,7 @@
 // The map tools (terra-draw) are wired in app.js; this file holds the panel and the plot rules.
 import { h, s, icon, chip, fmt, announce } from '../dom.js';
 import { t } from '../i18n.js';
+import { roadClass, engineText } from '../checks.js';
 import { area, edgeLengths, selfX, bbox, centroid, plotMetres } from '../geom.js';
 import { roadEvidence } from '../../data/roads.js';
 
@@ -69,7 +70,7 @@ export function mount(el, ctx) {
   // FEAT-03: nearest road and an estimated width from the BMA GIS. It is a hint only: the user confirms it.
   let lastKey = '', timer = 0;
   /** @type {{ name: string, cls: string, w: number }|null|undefined} */ let road;
-  const showSugg = () => sugg.replaceChildren(...(road === undefined ? [] : road ? [chip(t('chip.asm'), 'assumed'), ' ', t('s.rd.sug', { name: road.name || t('s.rd.unk'), cls: road.cls, w: fmt(road.w, 1) }), ' ',
+  const showSugg = () => sugg.replaceChildren(...(road === undefined ? [] : road ? [chip(t('chip.asm'), 'assumed'), ' ', t('s.rd.sug', { name: road.name || t('s.rd.unk'), cls: roadClass(road.cls), w: fmt(road.w, 1) }), ' ',
     h('button', { type: 'button', class: 'btn sm', onclick: () => setWidth(/** @type {any} */ (road).w) }, t('s.rd.use', { w: fmt(road.w, 1) }))] : [t('s.rd.none')]));
   function lookup(/** @type {import('../../state/store.js').State} */ st) {
     const a = st.plot[st.roadEdge], b = st.plot[(st.roadEdge + 1) % st.plot.length];
@@ -93,7 +94,7 @@ export function mount(el, ctx) {
     area$.textContent = ok ? fmt(a) + ' m²' : t('s.none');
     rai.textContent = ok ? t('s.rai', { r: fmt(a / 1600, 2) }) : '';
     rai.title = t('s.rai.t');
-    const re = st.plot.length >= 3 && st.result && !st.result.ok ? t('err.engine', { e: st.result.error }) : '';
+    const re = st.plot.length >= 3 && st.result && !st.result.ok ? (/** @type {any} */ (st.result).crashed ? t('err.worker') : t('err.engine', { e: engineText(st.result.error ?? '') })) : '';
     err.hidden = !(st.plotError || re); err.textContent = st.plotError || re;
     if (st.plot.length !== n) { // rebuild the lists only when the number of corners changes, so focus stays put
       n = st.plot.length;

@@ -3,6 +3,7 @@
 // The plan is turned so that the road side is at the top. Input is the view model `c`; `c.toSvg` flips y for the screen frame.
 import { s } from '../dom.js';
 import { t } from '../i18n.js';
+import { rowLabel } from '../checks.js';
 import { fmt } from '../dom.js';
 import { centroid, bbox, inside, distLine } from '../geom.js';
 
@@ -107,6 +108,6 @@ export function render(svg, st, c) {
     T(11, D + 6.5 + 4 * u, 11.5, '10 m', { a: 'start', c: 'mono' }), T(0, D + 6.5 + 20 * u, 10, t('plan.approx'), { a: 'start', c: 'plan-room' }));
   svg.setAttribute('viewBox', `-5 -7 ${vw} ${vh}`);
   svg.replaceChildren(...out);
-  svg.setAttribute('aria-label', t('plan.aria', { k: o.key, l: lv.label, a: fmt(lv.per) }));
+  svg.setAttribute('aria-label', t('plan.aria', { k: o.key, l: rowLabel(lv), a: fmt(lv.per) }));
   return lv;
 }

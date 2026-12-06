@@ -67,7 +67,8 @@ export function compute(inputs) {
     lap('rules');
 
     // rowM and buildingType are extra Result fields (the adapter reads them); types.d.ts is the lead's to update.
-    return /** @type {any} */ ({ ok: true, inputsHash, rowM, buildingType: inputs.buildingType, ruleSetVersion: `${RULESET.id}@${RULESET.version}`,
+    // rowM is 0 (not NaN) in the reply when the road width is missing or not a number: the reply must hold finite numbers only.
+    return /** @type {any} */ ({ ok: true, inputsHash, rowM: Number.isFinite(rowM) ? rowM : 0, buildingType: inputs.buildingType, ruleSetVersion: `${RULESET.id}@${RULESET.version}`,
       site: { origin: v.origin, ring: v.ring, area: v.area, areaRai: v.area / RAI, perimeter: siteEdges.reduce((s, e) => s + e.length, 0),
         edges: siteEdges, roadEdges, frontageM },
       rules, envelopes: [env.low, env.high], designs,

@@ -17,8 +17,15 @@ const inRing = (r, p) => {
 };
 /** @param {MultiPoly} mp @param {XY} p */
 const inside = (mp, p) => mp.some(([o, ...h]) => inRing(o, p) && !h.some((r) => inRing(r, p)));
+/** True when a corner of mp lies more than 5 cm inside rect (CCW). A rect inside mp has none, so this rejects most failing
+ * rects without a clip. shortcut: a thin crack that ends inside the rect (outside area under 1e-3 m2) is rejected too, and so is a rect over a hole under 1e-3 m2 or across a seam of two touching polygons (only valid rects are lost, never an invalid one kept); upgrade if that matters.
+ * @param {XY[]} rect @param {MultiPoly} mp */
+const poked = (rect, mp) => mp.some((poly) => poly.some((r) => r.some((w) => rect.every((p, i) => {
+  const q = rect[(i + 1) % 4];
+  return ((q[0] - p[0]) * (w[1] - p[1]) - (q[1] - p[1]) * (w[0] - p[0])) > 0.05 * Math.hypot(q[0] - p[0], q[1] - p[1]);
+}))));
 /** True when rect is inside mp (area of the part outside is under 1e-3 m2). @param {XY[]} rect @param {MultiPoly} mp */
-const contains = (rect, mp) => multiArea(clip('difference', [[rect]], mp)) < 1e-3;
+const contains = (rect, mp) => !poked(rect, mp) && multiArea(clip('difference', [[rect]], mp)) < 1e-3;
 
 /** Best rectangle of area T and aspect 1:1.6: long side along u (or across it), farthest from the road line.
  * The grid runs in the road frame (u along the road edge, v into the plot), so a rotated plot gives the same result.

@@ -24,6 +24,7 @@
 import { floorTable } from '../engine/designs/table.js';
 import { toInputs } from './store.js';
 import { multiArea, ringArea } from '../engine/geo/polygon.js';
+import { t } from '../ui/i18n.js';
 
 /** @typedef {import('../engine/types').Result & { rowM: number, buildingType: string }} FullResult */
 const COLOR = { A: 'var(--scene-design-a)', B: 'var(--scene-design-b)' };
@@ -39,28 +40,29 @@ const num = (/** @type {number} */ v) => (Math.abs(v) >= 100 ? Math.round(v).toL
 /** Largest outer ring of a multi-polygon. @param {import('../engine/types').MultiPoly} mp */
 const outer = (mp) => (mp.length ? mp.reduce((b, p) => (ringArea(p[0]) > ringArea(b[0]) ? p : b))[0] : []);
 
-/** Plain text of one check. Equal-type rows say matches or does not match; yes/no rows show only the label.
+/** Plain text of one check, in the chosen language. Equal-type rows say matches or does not match; yes/no rows show only the label.
  * @param {import('../engine/types').Check} c */
 export function checkText(c) {
   if (c.pass === 'info') return '';
-  const where = c.where ? `, ${c.where}` : '';
-  if (c.ruleId === 'R-PLANE') return `${num(c.limit)} m (limit at most ${num(c.measured)} m)${where}`; // engine row: allowed >= top; read it as top <= allowed
-  if (c.op === '==') return c.unit.trim() === '' && (c.limit === 1 || c.limit === 0) ? '' : `${c.pass ? 'matches' : 'does not match'}${where}`;
-  return `${num(c.measured)} ${c.unit} (limit ${c.op === '<=' ? 'at most' : 'at least'} ${num(c.limit)} ${c.unit})${where}`.replace(/\s+\)/g, ')');
+  const where = c.where ? ', ' + c.where.replace(/floor (\d+)/, (_, n) => t('ck.w.floor', { n })).replace(/plot side (\d+)/, (_, n) => t('ck.w.side', { n })).replace('roof deck', t('ck.w.roof')).replace('whole building', t('ck.w.whole')) : '';
+  const unit = c.unit === 'cars' || c.unit === 'rooms' ? t('ck.u.' + c.unit) : c.unit, val = (/** @type {number} */ v) => `${num(v)} ${unit}`.trim();
+  if (c.ruleId === 'R-PLANE') return t('ck.lim.max', { m: `${num(c.limit)} m`, l: `${num(c.measured)} m` }) + where; // engine row: allowed >= top; read it as top <= allowed
+  if (c.op === '==') return c.unit.trim() === '' && (c.limit === 1 || c.limit === 0) ? '' : t(c.pass ? 'ck.matches' : 'ck.nomatch') + where;
+  return t(c.op === '<=' ? 'ck.lim.max' : 'ck.lim.min', { m: val(c.measured), l: val(c.limit) }) + where;
 }
 
 /** @param {import('../engine/types').Design} d @param {string} type @param {number} A @param {number} ntg net-to-gross ratio */
 function option(d, type, A, ntg) {
   const t = floorTable(d), up = d.floors.filter((f) => f.index >= 0);
   const plate = (/** @type {number} */ i) => outer(d.floors.find((f) => f.index === i)?.plate ?? []);
-  const rows = t.rows.filter((x) => x.inFar).map((x) => ({ label: x.label, short: x.short, floors: x.count, per: Math.round(x.areaEach),
+  const rows = t.rows.filter((x) => x.inFar).map((x) => ({ label: x.label, short: x.short, from: x.from, to: x.to, use: x.use, floors: x.count, per: Math.round(x.areaEach),
     poly: plate(x.from), z0: x.z0, z1: x.z1, total: x.total, typical: false, parking: false }));
   const mostFloors = rows.filter((x) => x.short !== 'G').reduce((b, x) => (!b || x.floors > b.floors ? x : b), /** @type {any} */ (null));
   if (mostFloors) mostFloors.typical = true;
   const net = ntg * up.filter((f) => f.index > 0).reduce((s, f) => s + f.area, 0);
   const units = type === 'office' ? Math.floor(net / OFFICE_UNIT_M2) : d.units;
-  const checks = d.checks.map((c) => ({ id: c.ruleId, label: c.label, info: c.pass === 'info', pass: c.pass !== false,
-    text: checkText(c) }));
+  // raw: the engine check, so the view can translate it when the language changes (not copied into the report JSON)
+  const checks = d.checks.map((c) => Object.defineProperty({ id: c.ruleId, label: c.label, info: c.pass === 'info', pass: c.pass !== false, text: checkText(c) }, 'raw', { value: c }));
   const scored = checks.filter((c) => !c.info);
   return { key: d.key, name: d.name, shape: SHAPE[d.key], color: COLOR[d.key], floors: up.length, height: d.heightRoofDeck, GFA: d.gfa, FAR: d.far,
     units, unitLabel: UNIT_LABEL[/** @type {keyof typeof UNIT_LABEL} */ (type)] ?? 'units', avgUnit: units ? net / units : 0,

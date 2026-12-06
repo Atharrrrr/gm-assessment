@@ -55,7 +55,7 @@ export interface Design { key: 'A' | 'B'; name: string; regime: 'low' | 'high'; 
                    // openRequired = required open space; mix = unit counts (condo), rooms = hotel keys; notes = assumptions shown in the UI
                    footprint: MultiPoly; fireLane: number; openRequired: number;
                    mix?: { studio: number; one: number; two: number }; rooms?: number;
-                   notes: { code: string; text: string }[] }
+                   notes: { code: string; text: string; v?: Record<string, number | string> }[] }
 export interface Check { ruleId: string; label: string; measured: number; limit: number; unit: string;
                   op: '<=' | '>=' | '=='; pass: boolean | 'info'; where?: string }
 export interface PlanLayout { floorIndex: number; rooms: { kind: 'unit' | 'corridor' | 'core' | 'stair';

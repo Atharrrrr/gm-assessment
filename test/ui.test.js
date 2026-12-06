@@ -59,7 +59,8 @@ test('dom: esc escapes < > & " and \'', () => {
 });
 
 test('i18n: English and Thai have the same keys and the same placeholders', () => {
-  const ek = Object.keys(en), tk = Object.keys(th);
+  const own = (k) => !k.startsWith('rule.'); // rule-card text is Thai only: English shows the engine text (test/i18n.test.js)
+  const ek = Object.keys(en), tk = Object.keys(th).filter(own);
   assert.deepEqual(ek.filter((k) => !(k in th)), [], 'keys missing in Thai');
   assert.deepEqual(tk.filter((k) => !(k in en)), [], 'keys missing in English');
   const ph = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
@@ -250,4 +251,45 @@ test('FEAT-02: corner fields reject empty, text and out-of-range values', () => 
   assert.equal(parseCoord('91', 1), null);
   assert.equal(parseCoord('100.5', 0), 100.5);
   assert.equal(parseCoord('-13.7', 1), -13.7);
+});
+
+// FEAT-12: rule-check text follows the language; empty and error states; hash precision
+import { checkLabel } from '../src/ui/checks.js';
+import { setLang } from '../src/ui/i18n.js';
+import { problemOf } from '../src/state/problem.js';
+import { toHash, fromHash } from '../src/state/store.js';
+
+test('checks: every engine label of a real design has a Thai text; checkText follows the language', async () => {
+  const S = createStore(), st = S.get(), r = compute(toInputs(st));
+  const checks = r.designs.flatMap((d) => d.checks);
+  assert.ok(checks.length > 10);
+  // all three building types, so the use, parking and EIA rows are covered
+  for (const type of ['office', 'hotel']) checks.push(...compute(toInputs({ ...st, intent: { ...st.intent, type } })).designs.flatMap((d) => d.checks));
+  const globalDoc = globalThis.document; globalThis.document = /** @type {any} */ ({ documentElement: {} });
+  try {
+    for (const c of checks) assert.equal(checkLabel(c) !== '' && !/\{\w+\}/.test(checkLabel(c)), true, c.label);
+    await setLang('th');
+    const left = checks.filter((c) => /^[\x20-\x7E²×–-]+$/.test(checkLabel(c)) && !/^(R-)/.test(checkLabel(c)));
+    assert.deepEqual([...new Set(left.map((c) => c.label))], [], 'labels still English in Thai mode');
+    assert.equal(checkText({ op: '==', unit: 'm²', limit: 10, measured: 10, pass: true }), th['ck.matches']);
+    assert.equal(checkText({ op: '>=', unit: 'cars', limit: 5, measured: 4, pass: false, where: 'floor 3, plot side 2' }), '4 คัน (เกณฑ์อย่างน้อย 5 คัน), ชั้น 3, ด้านที่ 2 ของแปลง');
+    assert.equal(checkLabel({ label: 'Not a known sentence' }), 'Not a known sentence');
+  } finally { await setLang('en'); globalThis.document = globalDoc; }
+  assert.equal(checkLabel({ label: 'Total floor area within the limit (FAR 7.98 : 1)' }), 'Total floor area within the limit (FAR 7.98 : 1)');
+});
+
+test('state: problemOf names the blocking problem', () => {
+  const ok = { plot: [1, 2, 3], roadEdge: 0, result: { ok: true, warnings: [] } };
+  assert.equal(problemOf(ok), '');
+  assert.equal(problemOf({ ...ok, plot: [] }), '');
+  assert.equal(problemOf({ ...ok, roadEdge: 3 }), 'road');
+  assert.equal(problemOf({ ...ok, result: { ok: true, warnings: [{ code: 'NO_ROAD' }] } }), 'road');
+  assert.equal(problemOf({ ...ok, result: { ok: false, error: 'x', crashed: true } }), 'crash');
+  assert.equal(problemOf({ ...ok, result: { ok: false, error: 'bad ring' } }), 'engine');
+});
+
+test('state: the hash keeps 7 decimals, so a reloaded plot has the same area', () => {
+  const st = createStore().get(), back = fromHash(toHash(st)).plot;
+  const a0 = area(plotMetres(st.plot)), a1 = area(plotMetres(back));
+  assert.ok(Math.abs(a0 - a1) / a0 < 0.0005, `${a0} vs ${a1}`);
 });

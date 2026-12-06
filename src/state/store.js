@@ -74,7 +74,7 @@ export function fromHash(hash, intent = initial().intent) {
 export function toHash(s) {
   const p = new URLSearchParams({ step: String(s.step), view: s.view });
   if (s.step >= 5) { p.set('opt', s.opt); if (s.floor !== null) p.set('floor', String(s.floor)); }
-  p.set('p', s.plot.map((q) => `${q[0].toFixed(6)},${q[1].toFixed(6)}`).join(';'));
+  p.set('p', s.plot.map((q) => `${q[0].toFixed(7)},${q[1].toFixed(7)}`).join(';'));
   p.set('r', String(s.roadEdge));
   if (s.roadWidthEdited) p.set('w', String(s.roadWidth));
   p.set('t', s.intent.type);

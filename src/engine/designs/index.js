@@ -95,17 +95,17 @@ export function buildDesigns(env, ctx) {
       const floors = [...r.floors.map((f) => ({ ...f, use: /** @type {'lobby'|'residential'|'office'|'hotel'} */ (f.index === 0 ? 'lobby' : USE[type]), inFar: true })),
         ...Array.from({ length: levels }, (_, i) => ({ index: -(i + 1), z0: -(i + 1) * f2f, z1: -i * f2f, plate: bPlate, area: plotLevel, use: /** @type {'basement'} */ ('basement'), inFar: false }))];
       const t = r.cover, open = A - t, req = Math.max(0, required);
-      /** @type {{code:string,text:string}[]} */
+      /** @type {{code:string,text:string,v?:Record<string,number|string>}[]} */
       const notes = [
         { code: 'NET_TO_GROSS', text: 'Net sellable area is 75% of the floor area above the ground floor.' },
-        { code: 'UNIT_SIZES', text: `Unit sizes: studio ${SIZE.studio} m², one-bed ${SIZE.one} m², two-bed ${SIZE.two} m²; a hotel room is ${ROOM} m².` },
-        { code: 'CAR_AREA', text: `Each car needs ${CAR} m² of basement floor.` },
+        { code: 'UNIT_SIZES', text: `Unit sizes: studio ${SIZE.studio} m², one-bed ${SIZE.one} m², two-bed ${SIZE.two} m²; a hotel room is ${ROOM} m².`, v: { studio: SIZE.studio, one: SIZE.one, two: SIZE.two, room: ROOM } },
+        { code: 'CAR_AREA', text: `Each car needs ${CAR} m² of basement floor.`, v: { car: CAR } },
         { code: 'BASEMENT_NOT_IN_FAR', text: 'Assumption: basement parking is not counted in floor area (FAR).' }];
       if (r.fireLane > 0) notes.push({ code: 'FIRE_LANE', text: 'The 6 m fire lane round the building is not counted as planted (pervious) area.' });
       if (basement && perLevel === 0) notes.push({ code: 'NO_BASEMENT', text: 'The plot is too small for a basement car park.' });
-      else if (basement && levels === MAX_LEVELS && levels * perLevel < req) notes.push({ code: 'PARKING_SHORT', text: `Five basement levels give ${levels * perLevel} cars. ${req} are needed.` });
+      else if (basement && levels === MAX_LEVELS && levels * perLevel < req) notes.push({ code: 'PARKING_SHORT', text: `Five basement levels give ${levels * perLevel} cars. ${req} are needed.`, v: { n: levels * perLevel, need: req } });
       if (slim) notes.push({ code: 'B_SLIM', text: "Option B uses a slimmer tower (about 60% of option A's floor plate), set further back from the road, to leave more open ground." });
-      if (capped) notes.push({ code: 'USE_CAP', text: `On a road narrower than ${P.useRow} m with no station within ${P.stationM} m, ${type === 'office' ? `an office can have at most ${P.officeArea.toLocaleString('en')} m².` : `a hotel can have at most ${P.hotelRooms} rooms.`}` });
+      if (capped) notes.push({ code: 'USE_CAP', text: `On a road narrower than ${P.useRow} m with no station within ${P.stationM} m, ${type === 'office' ? `an office can have at most ${P.officeArea.toLocaleString('en')} m².` : `a hotel can have at most ${P.hotelRooms} rooms.`}`, v: { road: P.useRow, stn: P.stationM, type, max: type === 'office' ? P.officeArea : P.hotelRooms } });
       if (fellBack) notes.push({ code: 'HIGH_RISE_DOES_NOT_FIT', text: 'A tall building does not fit here: its 6 m fire lane leaves too little planted space. This design is low-rise (under 23 m).' });
       if (key === 'A' && r.fireLane > 0 && t < 0.5 * groundA) notes.push({ code: 'FIRE_LANE_BINDS', text: 'The 6 m fire lane must stay unplanted, so the building footprint is smaller to keep half the open space planted.' });
       /** @type {Design} */

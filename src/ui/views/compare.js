@@ -1,6 +1,9 @@
 // @ts-check
 // FEAT-08 / FEAT-09 (report): step 6. Compare the two options and export a report built from the engine output.
 import { h, s, chip, tagChip, fmt } from '../dom.js';
+import { engineText } from '../checks.js';
+import { ruleView } from './rules.js';
+import { ruleValue } from '../format.js';
 import { t, has, getLang, locale } from '../i18n.js';
 import { bbox, centroid, edgeLengths } from '../geom.js';
 import { PLACES } from '../format.js';
@@ -52,7 +55,7 @@ function report(st, c) {
     h('h2', { id: 'rep-title', tabindex: -1 }, t('rep.title')), h('p', { class: 'banner-in' }, t('app.notice')),
     h('p', {}, t('rep.date', { d: new Date().toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }), s: place, z: zone.code || 'ย.10' })),
     h('h3', {}, t('rep.h1')), h('div', { class: 'plotrow' }, h('p', {}, t('rep.plot', { a: fmt(c.A), r: fmt(c.rai, 2), n: st.roadEdge + 1, l: fmt(c.lengths[c.fe], 1), w: fmt(st.roadWidth, 1) }), ' ', st.roadWidthEdited ? t('rep.set') : chip(t('chip.assumed'), 'assumed')), plotDims(ring, c.fe)),
-    h('h3', {}, t('rep.h2')), h('ul', {}, c.rules.filter((/** @type {any} */ r) => r.applies && r.tag !== 'Q').slice(0, 8).map((/** @type {any} */ r) => h('li', {}, `${getLang() === 'th' && r.nameTh ? r.nameTh : r.nameEn}: ${typeof r.value === 'number' ? r.value + (r.unit.startsWith(':') ? r.unit : ' ' + r.unit) : ''}`, ' ', h('small', {}, `${r.instrument}, ${r.article} `), tagChip(r.tag)))),
+    h('h3', {}, t('rep.h2')), h('ul', {}, c.rules.filter((/** @type {any} */ r) => r.applies && r.tag !== 'Q').slice(0, 8).map((/** @type {any} */ r) => { const x = ruleView(r); return h('li', {}, `${x.name}: ${typeof r.value === 'number' ? ruleValue({ value: x.value, unit: x.unit }) : ''}`, ' ', h('small', {}, `${x.instr}, ${x.article} `), tagChip(r.tag)); })),
     h('h3', {}, t('rep.h3'), ' ', chip(t('chip.concept'), 'info')),
     h('table', { class: 'cmp' }, h('thead', {}, h('tr', {}, ['', t('rep.optA'), t('rep.optB')].map((x) => h('th', { scope: 'col' }, x)))),
       h('tbody', {}, ROWS.map(([id, u, f]) => h('tr', {}, h('th', { scope: 'row' }, t('cmp.' + id)), h('td', {}, num(f(a)) + ' ' + unit(u, a)), h('td', {}, num(f(b)) + ' ' + unit(u, b)))))),
@@ -97,7 +100,7 @@ export function mount(el, ctx) {
   return (/** @type {import('../../state/store.js').State} */ st, /** @type {any} */ c) => {
     const both = c && c.opts.A && c.opts.B;
     previews.hidden = !both;
-    if (!both) { tbl.textContent = c ? (c.missing.A ?? c.missing.B ?? t('r.nodraw')) : t('r.nodraw'); says.textContent = ''; return; }
+    if (!both) { tbl.textContent = c ? (engineText(c.missing.A ?? c.missing.B) ?? t('r.nodraw')) : t('r.nodraw'); says.textContent = ''; return; }
     const pk = document.documentElement.dataset.theme, redraw = pvKey.c !== c || pvKey.t !== pk; pvKey = { c, t: pk };
     prev.forEach((p) => { if (redraw) renderIso(p.svg, { ...st, opt: p.k, rot: 180 }, c, { zoom: 2.2, bare: true }); /** @type {Element} */ (p.svg.parentNode).setAttribute('aria-pressed', String(st.opt === p.k)); });
     el.querySelectorAll('input[name=cmp-opt]').forEach((r) => { const x = /** @type {HTMLInputElement} */ (r); x.checked = x.value === st.opt; });
