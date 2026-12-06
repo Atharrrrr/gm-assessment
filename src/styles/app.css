@@ -417,3 +417,17 @@ svg.plan{background:var(--surface);touch-action:auto}
   .step{min-width:44px;justify-content:center}
 }
 .problem p{margin:0 0 var(--s-2)}
+
+/* FEAT-15: report extras. Two columns keep the report within 2 A4 pages. */
+.report .rep-pair{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-3)}
+.report .rep-pair ul{list-style:none;padding:0;margin:2px 0}
+.report .rep-fig{margin:0;break-inside:avoid}.report .rep-fig svg{width:100%;height:auto;max-height:200px;display:block}
+.report .rep-fig figcaption{text-align:center;font-size:var(--fs-sm)}
+.report .rep-ck,.report .rep-env{break-inside:avoid}
+.report .rep-ck td.mk{width:2.5em;text-align:center;font-weight:700}.report .rep-ck th{font-weight:400}
+.report .rep-env th{width:45%}
+@media print{
+  .report .rep-rules{columns:2;column-gap:16px}.report .rep-rules li{break-inside:avoid}
+  .report .rep-pair{font-size:9pt}.report .rep-fig svg{max-height:36mm}.report .rep-ck,.report .rep-notes{font-size:8.5pt}.report .rep-ck th,.report .rep-ck td{padding:1px 4px}.report .rep-notes{columns:2;column-gap:16px}.report a{color:#000;text-decoration:none}
+  .report .rep-fig svg{filter:grayscale(1)}
+}

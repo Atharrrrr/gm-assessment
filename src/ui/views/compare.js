@@ -1,7 +1,7 @@
 // @ts-check
 // FEAT-08 / FEAT-09 (report): step 6. Compare the two options and export a report built from the engine output.
 import { h, s, chip, tagChip, fmt } from '../dom.js';
-import { engineText } from '../checks.js';
+import { engineText, checkLabel, noteText } from '../checks.js';
 import { ruleView } from './rules.js';
 import { ruleValue } from '../format.js';
 import { t, has, getLang, locale } from '../i18n.js';
@@ -46,21 +46,59 @@ function plotDims(plot, edge) {
     s('polygon', { points: q.map((v) => v.join(',')).join(' '), class: 'pd-plot' }), s('line', { x1: r[0], y1: r[1], x2: r2[0], y2: r2[1], class: 'pd-road' }), ...out);
 }
 
+/** FEAT-15: the plain data behind the extra report parts, so tests need no DOM. Infinity or null means "no limit" or "—".
+ * @param {any} c view model */
+export function reportData(c) {
+  const e = c.env, lim = (/** @type {any} */ v, /** @type {string} */ u) => (typeof v === 'number' && Number.isFinite(v) ? `${fmt(v, 1)} ${u}` : t('rep.nolimit'));
+  const env = e.blocked ? [[t('rep.e.regime'), t('rep.e.blocked')]] : [
+    [t('rep.e.law'), lim(e.hLaw, 'm')], [t('rep.e.drawn'), lim(e.hMax, 'm')], [t('rep.e.far'), e.farZ == null ? '—' : lim(e.farZ, 'm')],
+    [t('rep.e.gfa'), lim(e.gfaMax, 'm²')], [t('rep.e.regime'), t(e.regime === 'low' ? 'rep.e.low' : 'rep.e.tall')]];
+  const of = (/** @type {'A'|'B'} */ k) => c.opts[k];
+  const mark = (/** @type {any} */ x) => (!x ? '—' : x.info ? 'i' : x.pass ? '✓' : '✗');
+  const lab = (/** @type {any} */ x) => (x.raw ? checkLabel(x.raw) : x.label);
+  // One row per check with both marks (half the height of two lists). Rows match by label without the per-option numbers in
+  // brackets (ids repeat within an option, e.g. two EIA checks); the comparison table above holds the numbers.
+  const key = (/** @type {string} */ l) => l.replace(/\s*\([^)]*\d[^)]*\)/g, '');
+  /** @type {Map<string, {label: string, a: string, b: string}>} */ const rows = new Map();
+  for (const [k, list] of /** @type {const} */ ([['a', of('A').checks], ['b', of('B').checks]])) for (const x of list) {
+    const l = lab(x), r = rows.get(key(l)) ?? { label: l, a: '—', b: '—' };
+    if (r.label !== l) r.label = key(l); // the two options differ only in their numbers
+    r[k] = mark(x); rows.set(key(l), r);
+  }
+  const checks = [...rows.values()];
+  // Assumptions shared by both options once, then the ones for one option only.
+  const na = of('A').notes.map(noteText), nb = of('B').notes.map(noteText);
+  const notes = [...na.filter((n) => nb.includes(n)), ...na.filter((n) => !nb.includes(n)).map((n) => `${t('cmp.opt', { k: 'A' })}: ${n}`), ...nb.filter((n) => !na.includes(n)).map((n) => `${t('cmp.opt', { k: 'B' })}: ${n}`)];
+  return { env, checks, notes };
+}
+
 /** @param {import('../../state/store.js').State} st @param {any} c */
 function report(st, c) {
-  const a = c.opts.A, b = c.opts.B, frag = document.createDocumentFragment();
+  const a = c.opts.A, b = c.opts.B, frag = document.createDocumentFragment(), d = reportData(c);
   const place = st.pick && PLACES.some((p) => p.id === st.pick) ? t('res.' + st.pick + '.name') : t('res.map.name');
   const ring = c.plot.map((/** @type {[number, number]} */ v) => c.toSvg(v));
   frag.append(h('div', { class: 'letterhead' }, h('img', { src: new URL('../assets/dina-logo-print.png', import.meta.url).href, alt: 'DINA ดินา' }), h('p', { class: 'lh-sub' }, t('rep.sub'))),
     h('h2', { id: 'rep-title', tabindex: -1 }, t('rep.title')), h('p', { class: 'banner-in' }, t('app.notice')),
     h('p', {}, t('rep.date', { d: new Date().toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }), s: place, z: zone.code || 'ย.10' })),
     h('h3', {}, t('rep.h1')), h('div', { class: 'plotrow' }, h('p', {}, t('rep.plot', { a: fmt(c.A), r: fmt(c.rai, 2), n: st.roadEdge + 1, l: fmt(c.lengths[c.fe], 1), w: fmt(st.roadWidth, 1) }), ' ', st.roadWidthEdited ? t('rep.set') : chip(t('chip.assumed'), 'assumed')), plotDims(ring, c.fe)),
-    h('h3', {}, t('rep.h2')), h('ul', {}, c.rules.filter((/** @type {any} */ r) => r.applies && r.tag !== 'Q').slice(0, 8).map((/** @type {any} */ r) => { const x = ruleView(r); return h('li', {}, `${x.name}: ${typeof r.value === 'number' ? ruleValue({ value: x.value, unit: x.unit }) : ''}`, ' ', h('small', {}, `${x.instr}, ${x.article} `), tagChip(r.tag)); })),
+    h('h3', {}, t('rep.h2')), h('ul', { class: 'rep-rules' }, c.rules.filter((/** @type {any} */ r) => r.applies && r.tag !== 'Q').slice(0, 8).map((/** @type {any} */ r) => { const x = ruleView(r), src = `${x.instr}, ${x.article}`; return h('li', {}, `${x.name}: ${typeof r.value === 'number' ? ruleValue({ value: x.value, unit: x.unit }) : ''}`, ' ', h('small', {}, /^https?:\/\//.test(r.url) ? h('a', { href: r.url, target: '_blank', rel: 'noopener' }, src) : src, ' '), tagChip(r.tag)); })),
+    h('h3', {}, t('rep.h5')), h('table', { class: 'cmp rep-env' }, h('tbody', {}, d.env.map(([k, v]) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, v))))),
+    // the sketches sit with the allowed shape: they fill page 1, so the report stays within 2 A4 pages in Thai too
+    h('div', { class: 'rep-pair' }, ['A', 'B'].map((k) => h('figure', { class: 'rep-fig' }, sketch(st, c, k), h('figcaption', {}, t('cmp.opt', { k }))))),
     h('h3', {}, t('rep.h3'), ' ', chip(t('chip.concept'), 'info')),
     h('table', { class: 'cmp' }, h('thead', {}, h('tr', {}, ['', t('rep.optA'), t('rep.optB')].map((x) => h('th', { scope: 'col' }, x)))),
       h('tbody', {}, ROWS.map(([id, u, f]) => h('tr', {}, h('th', { scope: 'row' }, t('cmp.' + id)), h('td', {}, num(f(a)) + ' ' + unit(u, a)), h('td', {}, num(f(b)) + ' ' + unit(u, b)))))),
+    h('h3', {}, t('rep.h6')), h('table', { class: 'cmp rep-ck' }, h('thead', {}, h('tr', {}, ['', 'A', 'B'].map((x) => h('th', { scope: 'col' }, x)))),
+      h('tbody', {}, d.checks.map((/** @type {any} */ x) => h('tr', {}, h('th', { scope: 'row' }, x.label), h('td', { class: 'mk' }, x.a), h('td', { class: 'mk' }, x.b))))),
+    h('h3', {}, t('rep.h7')), h('ul', { class: 'rep-notes' }, d.notes.map((/** @type {string} */ n) => h('li', {}, n))),
     h('h3', {}, t('rep.h4')), h('p', {}, meaning(c)), h('p', { class: 'hint' }, t('rep.words')));
   return frag;
+}
+/** FEAT-15: a small 3D sketch of one option, drawn as SVG (no WebGL) so it prints. The svg is not on screen yet, so the renderer uses its 800 x 600 default size. */
+function sketch(/** @type {any} */ st, /** @type {any} */ c, /** @type {string} */ k) {
+  const svg = s('svg', { viewBox: '0 0 800 600', role: 'img', 'aria-label': t('cmp.opt', { k }) });
+  renderIso(svg, { ...st, opt: k, rot: 180, step: Math.max(st.step, 5) }, c, { bare: true });
+  return svg;
 }
 const unit = (/** @type {string} */ u, /** @type {any} */ o) => (u === 'of' ? t('cmp.of7', { n: o.total }) : u);
 

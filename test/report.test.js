@@ -1,0 +1,52 @@
+// FEAT-15: the data behind the print report (envelope rows, checklists, assumptions). No DOM needed.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { reportData } from '../src/ui/views/compare.js';
+import { setLang } from '../src/ui/i18n.js';
+import { createStore, toInputs } from '../src/state/store.js';
+import { toViewModel } from '../src/state/viewmodel.js';
+import { compute } from '../src/engine/index.js';
+import th from '../src/ui/lang/th.js';
+import en from '../src/ui/lang/en.js';
+
+globalThis.document ??= { documentElement: {} };
+const vm = (env = {}) => { const st = createStore().get(), r = compute(toInputs(st)); return toViewModel(r, { ...st, step: 5, result: r, env: { ...st.env, ...env } }); };
+
+test('FEAT-15: envelope rows give numbers, and "no limit" when the height is Infinity', () => {
+  const c = vm(); c.env.hLaw = Infinity; c.env.gfaMax = null; c.env.farZ = null;
+  const d = reportData(c);
+  assert.equal(d.env.length, 5);
+  assert.equal(d.env[0][1], 'no limit');
+  assert.equal(d.env[2][1], '—');
+  assert.equal(d.env[3][1], 'no limit');
+  assert.match(d.env[1][1], /^[\d.,]+ m$/);
+});
+
+test('FEAT-15: one checklist row per check with both marks; shared notes once', () => {
+  const c = vm(), d = reportData(c);
+  assert.equal(d.checks.length, c.opts.A.checks.length, 'every check of A has a row (ids repeat, so rows match by label)');
+  assert.ok(d.checks.every((x) => x.a !== '—' || x.b !== '—'));
+  assert.ok(d.checks.every((x) => x.label && !/^[a-z]+\.[a-z]/i.test(x.label) && /^[✓✗i—]$/.test(x.a) && /^[✓✗i—]$/.test(x.b)));
+  assert.ok(!d.checks.some((x) => /\(FAR [\d.]+ : 1\)/.test(x.label)), 'per-option numbers are dropped from a shared row');
+  const all = new Set([...c.opts.A.notes, ...c.opts.B.notes].map((n) => n.text));
+  assert.ok(d.notes.length > 0 && d.notes.length <= all.size, 'each note once');
+  assert.ok(d.notes.some((n) => n.startsWith('Option B: ')), 'B-only note is labelled');
+});
+
+test('FEAT-15: a blocked envelope gives one row', () => {
+  const c = vm(); c.env.blocked = 'x';
+  assert.equal(reportData(c).env.length, 1);
+});
+
+test('FEAT-15: notes are translated in Thai, and every new rep key exists in both languages', async () => {
+  const c = vm();
+  await setLang('th');
+  try {
+    const d = reportData(c);
+    assert.ok(d.notes.some((n) => /[฀-๿]/.test(n)), 'a Thai note');
+    assert.equal(d.env[0][0], th['rep.e.law']);
+  } finally { await setLang('en'); }
+  const keys = Object.keys(en).filter((k) => /^rep\.(h[567]|nolimit|e\.)/.test(k));
+  assert.equal(keys.length, 12);
+  keys.forEach((k) => assert.ok(th[k], k));
+});
