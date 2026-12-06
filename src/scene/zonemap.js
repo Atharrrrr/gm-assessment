@@ -101,6 +101,7 @@ export function installZoneMap(map, { onSelect } = {}) {
     list.replaceChildren(...zs.map((z) => h('li', {}, h('button', { type: 'button', class: 'zm-item', 'aria-pressed': String(z.zone === s.sel || z.sub === s.sel), onclick: () => selectZone(map, z.zone === s.sel ? '' : z.zone) },
       h('span', { class: 'zm-sw', style: `background:${z.c}` }), h('span', { class: 'zm-tx' }, h('b', {}, z.zone), ' ', h('small', {}, t('zm.use.' + z.use))),
       supportedZone(z.zone) ? h('span', { class: 'zm-sup' }, t('zm.sup')) : zoneDef(z.zone)?.status === 'preview' ? h('span', { class: 'zm-sup zm-part' }, t('zm.part')) : null))));
+    if (zs.length && status.textContent === t('zm.none')) status.textContent = ''; // zones drawn after the status was set (data is published with a short delay)
   }
   s.sync = () => {
     toggle.checked = s.visible; lastKey = '';
