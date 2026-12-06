@@ -8,6 +8,8 @@ import { esc } from '../src/ui/dom.js';
 import { t } from '../src/ui/i18n.js';
 import en from '../src/ui/lang/en.js';
 import th from '../src/ui/lang/th.js';
+import f20en from '../src/ui/lang/feat/f20.en.js';
+import f16en from '../src/ui/lang/feat/f16.en.js';
 import { PLACES, findPlaces, plotAt, longestSide, ruleValue, isShortValue, zoneFacts, isY10 } from '../src/ui/format.js';
 import { area, selfX, edgeLengths, plotMetres } from '../src/ui/geom.js';
 import { check, remapRoadEdge, parseCoord } from '../src/ui/views/site.js';
@@ -76,7 +78,7 @@ test('i18n: t() fills placeholders and picks the ".1" form for one', () => {
 
 test('i18n: every literal t("key") in the UI source exists', () => {
   for (const f of sourceFiles()) {
-    for (const m of readFileSync(f, 'utf8').matchAll(/\bt\('([a-z0-9]+\.[a-zA-Z0-9.]*[a-zA-Z0-9])'/g)) assert.ok(m[1] in en, `${f}: missing key ${m[1]}`);
+    for (const m of readFileSync(f, 'utf8').matchAll(/\bt\('([a-z0-9]+\.[a-zA-Z0-9.]*[a-zA-Z0-9])'/g)) assert.ok(m[1] in en || m[1] in f20en || m[1] in f16en, `${f}: missing key ${m[1]}`);
   }
 });
 

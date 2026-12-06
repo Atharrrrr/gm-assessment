@@ -1,6 +1,7 @@
 // @ts-check
 // FEAT-02: plain 2D geometry in metres (polygons are arrays of [x, y]) and lng/lat to local metres for the UI.
 import { makeProjection, centroidLngLat } from '../engine/geo/project.js';
+import { segDist } from '../engine/geo/polygon.js';
 
 /** @typedef {[number, number]} XY */
 export const signedArea = (/** @type {XY[]} */ p) => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i][0] * q[1] - q[0] * p[i][1]; } return a / 2; };
@@ -40,4 +41,32 @@ export function plotMetres(plot) {
   if (!plot.length) return [];
   const { toXY } = makeProjection(centroidLngLat(plot));
   return plot.map((p) => toXY(p));
+}
+
+/** Point inside a polygon that is farthest from its edges (grid search, refined twice). FEAT-20: where the core goes.
+ * @param {XY[]} p @returns {XY} */
+export function pole(p) {
+  if (p.length > 40) p = p.filter((_, i) => i % Math.ceil(p.length / 40) === 0); // a coarse ring is enough to place the core
+  const bb = bbox(p), dist = (/** @type {number} */ x, /** @type {number} */ y) => (inside(p, x, y) ? Math.min(...p.map((a, i) => segDist([x, y], a, p[(i + 1) % p.length]))) : -1);
+  /** @type {XY} */ let best = [(bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2], bd = dist(best[0], best[1]), hx = (bb.x1 - bb.x0) / 2, hy = (bb.y1 - bb.y0) / 2;
+  for (let pass = 0; pass < 3; pass++) {
+    const [cx, cy] = best;
+    for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) { const d = dist(cx + hx * i / 8, cy + hy * j / 8); if (d > bd) { bd = d; best = [cx + hx * i / 8, cy + hy * j / 8]; } }
+    hx /= 4; hy /= 4;
+  }
+  return best;
+}
+
+/** Douglas-Peucker for a closed ring: drops vertices within tol metres of the line between kept ones. FEAT-20: keeps the erosion fast on round plates.
+ * @param {XY[]} p @param {number} tol @returns {XY[]} */
+export function simplify(p, tol) {
+  if (p.length < 8) return p;
+  const h = p.length >> 1, keep = new Set([0, h]);
+  const rec = (/** @type {number} */ i, /** @type {number} */ j) => {
+    let m = -1, md = tol;
+    for (let k = i + 1; k < j; k++) { const d = segDist(p[k], p[i], p[j]); if (d > md) { md = d; m = k; } }
+    if (m >= 0) { keep.add(m); rec(i, m); rec(m, j); }
+  };
+  rec(0, h); const q = [...p, p[0]]; p = q; rec(h, p.length - 1);
+  return p.slice(0, -1).filter((_, i) => keep.has(i));
 }

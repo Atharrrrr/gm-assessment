@@ -1,0 +1,2 @@
+/* FEAT-20: floor plan styles. The plan is SVG and takes its colours from the theme variables in app.css. */
+svg.plan path{vector-effect:non-scaling-stroke}

@@ -2,14 +2,21 @@
 // FEAT-01: translation. English is bundled; Thai loads only when it is needed (own chunk, outside first paint).
 // t(key, vars) fills {name} placeholders. A key with the suffix ".1" is used when vars.n is 1.
 import en from './lang/en.js';
+// Per-feature texts live in lang/feat/ so parallel agents never edit the same file; Thai stays lazy.
+import f20en from './lang/feat/f20.en.js';
+import f16en from './lang/feat/f16.en.js';
 
 /** @type {Record<string, Record<string, string>>} */
-const dict = { en };
+const dict = { en: { ...en, ...f20en, ...f16en } };
 let lang = 'en';
 /** @type {Array<() => void>} */ const subs = [];
 
 /** @param {string} l */
-async function ensure(l) { if (!dict[l]) dict[l] = (await import('./lang/th.js')).default; }
+async function ensure(l) {
+  if (dict[l]) return;
+  const [th, f20, f16] = await Promise.all([import('./lang/th.js'), import('./lang/feat/f20.th.js'), import('./lang/feat/f16.th.js')]);
+  dict[l] = { ...th.default, ...f20.default, ...f16.default };
+}
 const stored = () => { try { return localStorage.getItem('dina.lang') === 'th' ? 'th' : 'en'; } catch { return 'en'; } };
 
 /** Load the saved language. Call once before the first render. */
