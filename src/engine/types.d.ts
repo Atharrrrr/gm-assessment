@@ -37,7 +37,8 @@ export interface PlaneLine { nx: number; ny: number; c: number }
  *  only where z0 <= 2d <= z1 inside poly, so the sloped top never leaves the band). */
 export interface Solid { band: number; poly: MultiPoly; z0: number; z1: number; top: number | 'plane' }
 /** One storey of floor-area capacity inside the envelope (FAR fill). */
-export interface Slice { index: number; z0: number; z1: number; plate: MultiPoly; area: number }
+export interface Slice { index: number; z0: number; z1: number; plate: MultiPoly; area: number;
+                  counted?: number }  // counted: capacity area used for FAR (low-rise plates are capped below 10,000 m²)
 export interface Envelope { regime: 'low' | 'high'; allowed: boolean; reason?: string;
                      bands: Band[]; solids: Solid[]; plane: PlaneLine | null;
                      slices: Slice[]; farLineZ?: number; gfaMax: number; hDisplay: number;
