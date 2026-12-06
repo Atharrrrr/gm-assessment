@@ -27,8 +27,6 @@ export default {
   'bm.satellite': 'Satellite',
   'bm.hybrid': 'Hybrid',
   'bm.credit': 'Satellite images: EOX Sentinel-2 cloudless, 10 m per pixel. Close up they look blurry. Free for non-commercial use.',
-  'bm.credit.esri': 'Satellite images: Esri World Imagery. Sharp enough to see buildings. The photo date differs from place to place.',
-  'bm.fallback': 'The sharp satellite images are not available right now, so the map shows EOX images (10 m per pixel, blurry close up).',
   'bm.err': 'The satellite images did not load. Try Streets.',
   // FEAT-25 search
   'sr.label': 'Search a zone or an area',

@@ -47,7 +47,7 @@ test('dist: _headers CSP is shipped unchanged and the HTML needs no inline scrip
   const csp = /Content-Security-Policy:(.*)/.exec(text('_headers'))[1];
   assert.match(csp, /script-src 'self';/);
   assert.doesNotMatch(csp, /unsafe-(inline|eval)/, 'no unsafe CSP sources');
-  assert.match(csp, /connect-src 'self' https:\/\/tiles\.openfreemap\.org https:\/\/cpudgiapp\.bangkok\.go\.th https:\/\/tiles\.maps\.eox\.at https:\/\/ibasemaps-api\.arcgis\.com;/); // FEAT-26: satellite tiles
+  assert.match(csp, /connect-src 'self' https:\/\/tiles\.openfreemap\.org https:\/\/cpudgiapp\.bangkok\.go\.th https:\/\/tiles\.maps\.eox\.at;/); // FEAT-26: satellite tiles
   const html = text('index.html');
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, 'inline <script> would be blocked by the CSP');
   assert.doesNotMatch(html, /<style|style="|importmap/, 'no inline style or import map');
