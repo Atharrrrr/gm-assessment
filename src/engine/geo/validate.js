@@ -69,7 +69,7 @@ function selfIntersects(p) {
  * @param {import('../types').LngLat[]} plot @param {string[]} [kinds] */
 export function validatePlot(plot, kinds) {
   if (!Array.isArray(plot) || plot.length < 3) return fail('TOO_FEW_VERTICES', 'The plot needs at least 3 corners.');
-  if (plot.length > 500) return fail('TOO_MANY_VERTICES', 'The plot has more than 60 corners. Simplify the outline.');
+  if (plot.length > 500) return fail('TOO_MANY_VERTICES', 'The plot has more than 500 corners. Simplify the outline.');
   // A plain loop, because every() skips the holes of a sparse array.
   for (let i = 0; i < plot.length; i++) {
     const p = plot[i];

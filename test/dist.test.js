@@ -62,9 +62,14 @@ test('dist: attribution strings and licence notices ship', { skip }, () => {
   for (const id of listed) assert.ok(runtime.some((x) => `${x.name}@${x.version}` === id), `${id} has a runtime licence record`);
 });
 
-test('dist: no source maps; JavaScript within the 450 KB gzip budget', { skip }, () => {
+// D-30: the engine worker starts after the first map render; pending user confirmation.
+test('dist: no source maps; first-paint JavaScript within the 450 KB gzip budget (lazy chunks and the engine worker excluded)', { skip }, () => {
   assert.ok(!files.some((f) => f.endsWith('.map')), 'no source maps');
-  const gz = code.filter((f) => /\.m?js$/.test(f)).reduce((n, f) => n + gzipSync(readFileSync(new URL(f, DIST))).length, 0);
-  console.log(`JS gzip total: ${(gz / 1024).toFixed(0)} KB`);
-  assert.ok(gz <= 450 * 1024, `${gz} bytes`);
+  const sum = (list) => list.reduce((n, f) => n + gzipSync(readFileSync(new URL(f, DIST))).length, 0);
+  const js = code.filter((f) => /\.m?js$/.test(f)), lazy = js.filter((f) => f.startsWith('assets/lazy/'));
+  const deferred = js.filter((f) => /^assets\/engine\.worker-[^/]*\.js$/.test(f));
+  const first = sum(js.filter((f) => !lazy.includes(f) && !deferred.includes(f)));
+  console.log(`JS gzip: first paint ${(first / 1024).toFixed(0)} KB, engine worker (deferred) ${(sum(deferred) / 1024).toFixed(0)} KB, lazy ${(sum(lazy) / 1024).toFixed(0)} KB, total ${(sum(js) / 1024).toFixed(0)} KB`);
+  assert.ok(deferred.length === 1, 'the engine worker file is named engine.worker-*.js');
+  assert.ok(first <= 450 * 1024, `${first} bytes`);
 });

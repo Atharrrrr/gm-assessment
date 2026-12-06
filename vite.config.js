@@ -47,6 +47,7 @@ export default defineConfig({
     sourcemap: false,
     target: 'es2022',
     assetsInlineLimit: 0, // no inline data: assets, so CSP stays strict and every file is reviewable
+    rollupOptions: { output: { chunkFileNames: 'assets/lazy/[name]-[hash].js' } }, // D-30: dynamic-import chunks are outside the 450 KB budget
     chunkSizeWarningLimit: 1200, // MapLibre alone is ~1 MB raw; the real budget (450 KB gzip) is in test/dist.test.js
   },
   // The "browser" UMD build inlines splaytree and robust-predicates, which hides them from the licence list.

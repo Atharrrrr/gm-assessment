@@ -63,6 +63,7 @@ export interface PlanLayout { floorIndex: number; rooms: { kind: 'unit' | 'corri
 
 export interface Result {
   ok: true; inputsHash: string; ruleSetVersion: string;
+  rowM: number; buildingType: Inputs['buildingType'];   // FEAT-10: the adapter reads these, not the current UI state
   site: { origin: LngLat; ring: Ring; area: number; areaRai: number; perimeter: number;
           edges: { length: number; kind: string; src: number }[]; roadEdges: number[]; frontageM: number };
   rules: RuleRow[]; envelopes: Envelope[]; designs: Design[];
