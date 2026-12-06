@@ -62,7 +62,7 @@ test('dist: attribution strings and licence notices ship', { skip }, () => {
   for (const id of listed) assert.ok(runtime.some((x) => `${x.name}@${x.version}` === id), `${id} has a runtime licence record`);
 });
 
-// D-30: the engine worker starts after the first map render; pending user confirmation.
+// D-30: the engine worker starts after the first map render; approved by the user on 06 Dec (P16).
 test('dist: no source maps; first-paint JavaScript within the 450 KB gzip budget (lazy chunks and the engine worker excluded)', { skip }, () => {
   assert.ok(!files.some((f) => f.endsWith('.map')), 'no source maps');
   const sum = (list) => list.reduce((n, f) => n + gzipSync(readFileSync(new URL(f, DIST))).length, 0);
