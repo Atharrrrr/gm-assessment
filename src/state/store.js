@@ -30,6 +30,7 @@ export const initial = () => ({
   env: { setbacks: true, roadPlane: true, highrise: true, far: true }, // display toggles only
   intent: { type: 'condo', floors: 24, mix: { studio: 20, one: 50, two: 30 }, parking: 'basement', priority: 'area', nearStationM: /** @type {number|undefined} */ (undefined) },
   result: /** @type {import('../engine/types').ComputeReply|null} */ (null),
+  facade: /** @type {Partial<Record<'A'|'B'|'C', Partial<import('../engine/p3').Facade>>>} */ ({}), // FEAT-30: looks only, not in the URL
 });
 /** @typedef {ReturnType<typeof initial>} State */
 

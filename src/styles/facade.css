@@ -1,1 +1,19 @@
-/* FEAT-P3: facade styles (per-feature file, owned by one agent). */
+/* FEAT-30: building look panel. Tokens only; 360 px: swatches wrap. */
+.fx-group{border:0;padding:0;margin:var(--s-3) 0}
+.fx-group legend{font-weight:600;font-size:var(--fs-sm);padding:0;margin-bottom:var(--s-2)}
+.fx-row{display:flex;flex-wrap:wrap;gap:var(--s-2)}
+.fx-opt{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;min-width:56px}
+.fx-opt input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.fx-sw{width:44px;height:44px;border-radius:var(--r-md);border:2px solid var(--accent-line);box-sizing:border-box;background:var(--surface-3)}
+.fx-opt input:checked+.fx-sw{border-color:var(--text);box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--focus)}
+.fx-opt input:focus-visible+.fx-sw{outline:3px solid var(--focus);outline-offset:3px}
+.fx-name{font-size:var(--fs-sm)}
+.fx-sw[data-m]{background:linear-gradient(var(--surface-3) 0 30%,var(--win) 30% 70%,var(--surface-3) 70%)}
+.fx-sw[data-m=glass]{background:linear-gradient(#cfe3ee 0 20%,var(--win) 20% 80%,#cfe3ee 80%)}
+.fx-sw[data-m=brick]{background:repeating-linear-gradient(0deg,#b9856f 0 7px,#d8c3b6 7px 8px)}
+.fx-sw[data-m=metal]{background:linear-gradient(90deg,#9aa6ae,#dfe5e8 45%,#9aa6ae)}
+.fx-sw[data-m=stone]{background:repeating-linear-gradient(90deg,#c9c3b6 0 14px,#a39d90 14px 15px)}
+.fx-pick{display:flex;align-items:center;gap:var(--s-3);margin-top:var(--s-2);font-size:var(--fs-sm)}
+.fx-pick input{width:44px;height:32px;padding:0;border:1px solid var(--accent-line);border-radius:var(--r-sm);background:none}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){.fx-sw{transition:box-shadow .15s}}

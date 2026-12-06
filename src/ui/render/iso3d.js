@@ -3,6 +3,7 @@
 // Light comes from the left of the screen. Input is the view model `c` (local metres, y north); `c.toSvg` flips y for the screen frame.
 import { s, fmt } from '../dom.js';
 import { t } from '../i18n.js';
+import { resolveFacade, windowBands, PRESETS } from '../../scene/mesh.js';
 import { centroid, signedArea, edgeLengths } from '../geom.js';
 
 const mix = (/** @type {string} */ base, /** @type {number} */ pct) => (pct === 100 ? base : `color-mix(in srgb, ${base} ${pct}%, var(--shade))`);
@@ -21,6 +22,7 @@ export function render(svg, st, c, o2 = {}) {
   const [cx, cy] = plot.length ? centroid(plot) : [0, 0];
   const rot = st.rot * Math.PI / 180, cs = Math.cos(rot), sn = Math.sin(rot);
   const opt = c && step >= 5 ? c.opts[st.opt] : null;
+  const fx = opt ? resolveFacade(/** @type {any} */ (st).facade, st.opt, opt.color) : null; // FEAT-30: wall colour and window share of the selected design
   // FEAT-17: a row may hold several masses (r.polys, e.g. twin towers). One mass keeps using r.poly.
   const rows = opt ? opt.rows.filter((r) => r.poly.length >= 3) : [], polysOf = (/** @type {any} */ r) => (/** @type {number[][][]} */ (r.polys?.length ? r.polys : [r.poly])).filter((p) => p.length >= 3);
   const rotv = (/** @type {number} */ x, /** @type {number} */ y) => [(x - cx) * cs - (y - cy) * sn, (x - cx) * sn + (y - cy) * cs];
@@ -44,11 +46,16 @@ export function render(svg, st, c, o2 = {}) {
       const rx = nx * cs - ny * sn, ry = nx * sn + ny * cs;
       if (rx + ry <= 0) continue;
       const mid = rotv((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-      faces.push({ d: mid[0] + mid[1], pts: [P(a[0], a[1], z0), P(b[0], b[1], z0), P(b[0], b[1], zt((i + 1) % n)), P(a[0], a[1], zt(i))].join(' '), pct: (o.sh || [80, 91])[rx > ry ? 0 : 1] });
+      faces.push({ a, b, d: mid[0] + mid[1], pts: [P(a[0], a[1], z0), P(b[0], b[1], z0), P(b[0], b[1], zt((i + 1) % n)), P(a[0], a[1], zt(i))].join(' '), pct: (o.sh || [80, 91])[rx > ry ? 0 : 1] });
     }
     faces.sort((p, q) => p.d - q.d);
     const g = s('g');
-    faces.forEach((f) => g.append(s('polygon', { points: f.pts, style: `fill:${mix(fill, f.pct)};${look}` })));
+    faces.forEach((f) => {
+      g.append(s('polygon', { points: f.pts, style: `fill:${mix(fill, f.pct)};${look}` }));
+      if (o.win) g.append(s('path', { class: 'win-band', d: o.win.map(([lo, hi]) => 'M' + [P(f.a[0] + (f.b[0] - f.a[0]) * .05, f.a[1] + (f.b[1] - f.a[1]) * .05, lo), P(f.a[0] + (f.b[0] - f.a[0]) * .95, f.a[1] + (f.b[1] - f.a[1]) * .95, lo),
+        P(f.a[0] + (f.b[0] - f.a[0]) * .95, f.a[1] + (f.b[1] - f.a[1]) * .95, hi), P(f.a[0] + (f.b[0] - f.a[0]) * .05, f.a[1] + (f.b[1] - f.a[1]) * .05, hi)].map((q) => q.join(',')).join('L') + 'Z').join(''),
+        style: `fill:color-mix(in srgb, ${mix(fill, f.pct)} 35%, ${PRESETS[fx?.material ?? 'concrete'].win});stroke:none` })); // window bands: one per floor, FEAT-30
+    });
     g.append(s('polygon', { points: poly.map((v, i) => P(v[0], v[1], zt(i)).join(',')).join(' '), style: `fill:${fill};${look}` }));
     return g;
   }
@@ -75,7 +82,7 @@ export function render(svg, st, c, o2 = {}) {
   }
   if (opt) { // each mass is stacked on its own, far mass first (painter's order)
     const nm = Math.max(1, ...rows.map((r) => polysOf(r).length)), depth = (/** @type {number} */ i) => { const q = rotv(...centroid(fr(polysOf(rows[0])[i] ?? polysOf(rows[0])[0]))); return q[0] + q[1]; };
-    [...Array(nm).keys()].sort((p, q) => depth(p) - depth(q)).forEach((i) => rows.forEach((r) => { const m = polysOf(r)[i]; if (m) out.push(prism(fr(m), r.z0, r.z1, opt.color, { op: .97, stroke: 'color-mix(in srgb, var(--shade) 30%, transparent)', sw: .8 })); }));
+    [...Array(nm).keys()].sort((p, q) => depth(p) - depth(q)).forEach((i) => rows.forEach((r) => { const m = polysOf(r)[i]; if (m) out.push(prism(fr(m), r.z0, r.z1, fx ? fx.colour : opt.color, { win: !o2.bare && fx ? windowBands(r.z0, r.z1, r.floors, fx.windowPct) : null, op: PRESETS[fx?.material ?? 'concrete'].opacity === 1 ? .97 : .85, stroke: 'color-mix(in srgb, var(--shade) 30%, transparent)', sw: .8 })); }));
   }
   if (!o2.bare && c) {
     if (opt && rows.length) {

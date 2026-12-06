@@ -1,5 +1,6 @@
 // @ts-check
 // FEAT-08 / FEAT-17 (designs A, B and C on screen): step 5. Up to three options on one site model, with floor table, checks and notes from the engine.
+import * as facade from './facade.js'; // FEAT-30
 import { h, icon, chip, fmt } from '../dom.js';
 import { t } from '../i18n.js';
 import { checkLabel, noteText, rowLabel, engineText } from '../checks.js';
@@ -25,8 +26,11 @@ export function mount(el, { store }) {
   });
   const nofit = h('p', { class: 'inline-warn', role: 'status' }, icon('alert', 16), ' ', t('err.nofit'));
   nofit.hidden = true;
-  el.append(h('div', { class: 'row between' }, h('h3', { class: 'sub' }, t('o.results')), chip(t('chip.concept'), 'info')), nofit, cards, detail);
+  const look = h('div', { class: 'facade-box' });
+  el.append(h('div', { class: 'row between' }, h('h3', { class: 'sub' }, t('o.results')), chip(t('chip.concept'), 'info')), nofit, cards, detail, look);
+  const updLook = facade.mount(look, /** @type {any} */ ({ store }));
   return (/** @type {import('../../state/store.js').State} */ st, /** @type {any} */ c) => {
+    look.hidden = !c?.opts?.[st.opt]; if (!look.hidden) updLook(st);
     if (!c) { detail.textContent = t('r.nodraw'); cards.hidden = true; return; }
     cards.hidden = false;
     nofit.hidden = !!(c.opts.A || c.opts.B); // no design fits: say what to change (the reasons are on the cards)

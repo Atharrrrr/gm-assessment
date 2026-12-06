@@ -1,7 +1,7 @@
 // @ts-check
 // FEAT-11: the 3D scene on the map. One three.js layer inside the MapLibre map: same canvas, same WebGL context, shared depth buffer.
 // three loads on first use (dynamic import), so it stays out of first paint. If it fails, the SVG 3D view still works.
-import { makeFrame, envelopeMesh, designMesh, triCount } from './mesh.js';
+import { makeFrame, envelopeMesh, designMesh, triCount, resolveFacade, textureKey, PRESETS } from './mesh.js';
 
 /** @typedef {typeof import('three')} Three */
 const ID = 'dina-3d';
@@ -15,13 +15,15 @@ function readColours() {
 
 /** Build the scene objects for one set of inputs. `tally` counts live geometries and materials, so tests can see leaks.
  * @param {Three} T @param {{ env: ReturnType<typeof envelopeMesh>, design: ReturnType<typeof designMesh> }} m
- * @param {ReturnType<typeof readColours>} cols @param {'A'|'B'|'C'} key @param {{ geometries: number, materials: number }} tally */
-export function buildGroup(T, m, cols, key, tally) {
+ * @param {ReturnType<typeof readColours>} cols @param {'A'|'B'|'C'} key @param {{ geometries: number, materials: number }} tally
+ * @param {{ f: ReturnType<typeof resolveFacade>, map: any }} [fx] FEAT-30: the look of the design and its window texture (owned by the caller, not disposed here) */
+export function buildGroup(T, m, cols, key, tally, fx) {
   const group = new T.Group();
-  /** @param {number[]} pos @param {number[]} [shade] @param {string} [base] */
-  const geo = (pos, shade, base) => {
+  /** @param {number[]} pos @param {number[]} [shade] @param {string} [base] @param {number[]} [uv] */
+  const geo = (pos, shade, base, uv) => {
     const g = new T.BufferGeometry(); tally.geometries++;
     g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3));
+    if (uv) g.setAttribute('uv', new T.BufferAttribute(new Float32Array(uv), 2));
     if (shade && base) {
       const c = new T.Color(base), rgb = new Float32Array(shade.length * 3);
       shade.forEach((s, i) => { rgb[3 * i] = c.r * s; rgb[3 * i + 1] = c.g * s; rgb[3 * i + 2] = c.b * s; });
@@ -33,7 +35,9 @@ export function buildGroup(T, m, cols, key, tally) {
   const add = (/** @type {any} */ o, /** @type {number} */ order) => { o.frustumCulled = false; o.renderOrder = order; group.add(o); };
   const lines = (/** @type {number[]} */ pos, /** @type {string} */ color, /** @type {number} */ opacity) => new T.LineSegments(geo(pos), mat(T.LineBasicMaterial, { color, transparent: true, opacity }));
   if (m.design) { // opaque, drawn first
-    add(new T.Mesh(geo(m.design.tris.pos, m.design.tris.shade, cols[/** @type {'a'|'b'|'c'} */ (key.toLowerCase())]), mat(T.MeshBasicMaterial, { vertexColors: true, side: T.DoubleSide })), 1);
+    const base = fx ? fx.f.colour : cols[/** @type {'a'|'b'|'c'} */ (key.toLowerCase())], op = fx ? PRESETS[fx.f.material].opacity : 1;
+    add(new T.Mesh(geo(m.design.tris.pos, m.design.tris.shade, base, fx?.map ? m.design.tris.uv : undefined),
+      mat(T.MeshBasicMaterial, { vertexColors: true, side: T.DoubleSide, ...(fx?.map ? { map: fx.map } : {}), ...(op < 1 ? { transparent: true, opacity: op } : {}) })), 1);
     add(lines(m.design.lines, cols.line, 0.35), 2);
   }
   if (m.env) {
@@ -47,6 +51,21 @@ export function buildGroup(T, m, cols, key, tally) {
   return group;
 }
 
+/** FEAT-30: one window-band texture for one floor (tile = TILE_W m wide, one floor tall, v up). White wall, a darker band, faint seams per material.
+ * Made once per `textureKey` by the layer. @param {Three} T @param {{ material: keyof typeof PRESETS, windowPct: number }} f */
+export function makeFacadeTexture(T, f) {
+  const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const g = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d')), band = (N * f.windowPct) / 100, y = (N - band) / 2;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, N, N);
+  g.fillStyle = PRESETS[f.material].win; g.fillRect(0, y, N, band);
+  g.fillStyle = '#fff'; g.fillRect(0, y, 3, band); // a mullion at every tile edge
+  g.fillStyle = 'rgba(0,0,0,.14)';
+  if (f.material === 'brick' || f.material === 'stone') for (let k = 1; k < 8; k++) if (k * 16 < y || k * 16 > y + band) g.fillRect(0, k * 16, N, 1);
+  if (f.material === 'metal') for (let k = 1; k < 4; k++) g.fillRect(k * 32, 0, 1, N);
+  const tex = new T.CanvasTexture(cv); tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+  return tex;
+}
+
 /** Free the GPU buffers of a group. @param {any} group @param {{ geometries: number, materials: number }} tally */
 export function disposeGroup(group, tally) {
   for (const o of [...group.children]) { o.geometry.dispose(); tally.geometries--; o.material.dispose(); tally.materials--; group.remove(o); }
@@ -56,6 +75,7 @@ export function disposeGroup(group, tally) {
 export function createLayer3d(map) {
   const tally = { geometries: 0, materials: 0 }, count = { builds: 0, tris: 0 };
   let status = /** @type {'idle'|'loading'|'ready'|'failed'} */ ('idle'), T = /** @type {Three|null} */ (null);
+  const textures = /** @type {Map<string, any>} */ (new Map());
   let visible = false, key = /** @type {any[]} */ ([]), eased = false, tilted = false, last = /** @type {any} */ (null);
   let renderer = /** @type {any} */ (null), group = /** @type {any} */ (null), scene = /** @type {any} */ (null), camera = /** @type {any} */ (null), model = /** @type {any} */ (null);
 
@@ -70,7 +90,7 @@ export function createLayer3d(map) {
       renderer.autoClear = false;
       scene = new t.Scene(); camera = new t.Camera(); model = new t.Matrix4();
     },
-    onRemove() { if (group) { disposeGroup(group, tally); group = null; } renderer?.dispose(); renderer = null; },
+    onRemove() { if (group) { disposeGroup(group, tally); group = null; } textures.forEach((x) => x.dispose()); textures.clear(); renderer?.dispose(); renderer = null; },
     render(gl, args) {
       if (!visible || !renderer || !group) return;
       try { // no allocation here: the matrices are reused
@@ -84,14 +104,17 @@ export function createLayer3d(map) {
 
   /** Show the layer: build when the inputs changed, ease the camera the first time. */
   function apply() {
-    const { st, c, reduce } = last, cols = readColours(), design = st.step >= 5 ? c.opts[st.opt] : null, k = [c, st.opt, !!design, Object.values(cols).join()];
+    const { st, c, reduce } = last, cols = readColours(), design = st.step >= 5 ? c.opts[st.opt] : null, fx = design ? resolveFacade(st.facade, st.opt, cols[/** @type {'a'|'b'|'c'} */ (st.opt.toLowerCase())]) : null, k = [c, st.opt, !!design, Object.values(cols).join(), JSON.stringify(fx)];
     const rebuild = k.some((v, i) => v !== key[i]), was = visible;
     if (rebuild) {
       key = k;
       const t = /** @type {Three} */ (T), f = makeFrame(st.result.site.origin);
       if (group) { scene.remove(group); disposeGroup(group, tally); }
       const m = { env: envelopeMesh(c, f), design: designMesh(design, f) };
-      group = buildGroup(t, m, cols, st.opt, tally); scene.add(group);
+      const tk = fx ? textureKey(fx) : '';
+      for (const [id, x] of textures) if (id !== tk) { x.dispose(); textures.delete(id); } // only the texture in use stays
+      if (fx && !textures.has(tk)) textures.set(tk, makeFacadeTexture(t, fx));
+      group = buildGroup(t, m, cols, st.opt, tally, fx ? { f: fx, map: textures.get(tk) } : undefined); scene.add(group);
       // translate to the origin, then scale metres to Mercator units (y flips: Mercator y points south)
       model.set(f.m, 0, 0, f.at[0], 0, -f.m, 0, f.at[1], 0, 0, f.m, 0, 0, 0, 0, 1);
       count.builds++; count.tris = triCount(m.env?.tris) + triCount(m.design?.tris);
@@ -131,6 +154,6 @@ export function createLayer3d(map) {
       return true;
     },
     /** For tests and the browser check. */
-    stats: () => ({ status, visible, builds: count.builds, tris: count.tris, geometries: tally.geometries, materials: tally.materials }),
+    stats: () => ({ status, visible, builds: count.builds, tris: count.tris, geometries: tally.geometries, materials: tally.materials, textures: textures.size }),
   };
 }
