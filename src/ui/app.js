@@ -12,6 +12,7 @@ import { installLayers, updateLayers, retheme } from '../scene/layers.js';
 import { fitPlot, edgeAt } from '../scene/map.js';
 import { createDrawing } from '../scene/draw.js';
 import { createLayer3d } from '../scene/layer3d.js';
+import { setBuildingsHidden } from '../scene/hide.js'; // FEAT-16a
 import { zone, checkZone } from './zone.js';
 import { render as renderIso } from './render/iso3d.js';
 import { render as renderPlan } from './render/plan2d.js';
@@ -276,6 +277,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
       const showPlot = !(applied === 'edit' && n === 2), lk = [st.plot, st.roadEdge, st.step, st.site, st.result, c, showPlot];
       if (installed && st.view === 'map' && (!layerKey || lk.some((v, i) => v !== /** @type {any[]} */ (layerKey)[i]))) { layerKey = lk; updateLayers(map, st, c, showPlot); }
       const on3d = installed && layer3d.sync(st, c, reduced());
+      if (installed) setBuildingsHidden(map, on3d ? st.plot : null); // FEAT-16a
       cap.textContent = st.view === 'plan' ? (lvl ? t('cap.plan', { l: rowLabel(lvl), a: fmt(lvl.per), n: lvl.floors }) : '') : t(st.view === 'map' && on3d ? 'cap.map3' : 'cap.' + st.view);
       const zt = zone.status === 'idle' ? '' : discover.zoneParts().join(' ');
       if (statusEl.textContent !== zt) statusEl.textContent = zt;
