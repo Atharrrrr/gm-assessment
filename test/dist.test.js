@@ -19,7 +19,10 @@ test('dist: no Overpass host anywhere in the built site', { skip }, () => {
 });
 
 test('dist: no BMA data is bundled — no data files, no BMA field values', { skip }, () => {
-  for (const f of files) assert.doesNotMatch(f, /\.(geojson|json)$|bma-/i, `${f}: no data files ship`);
+  // FEAT-18: the one JSON allowed is our own public rule set (rule values and sources, no BMA GIS data)
+  const RULESET_FILE = 'rules/bkk-2556-y10.v1.json';
+  for (const f of files) if (f !== RULESET_FILE) assert.doesNotMatch(f, /\.(geojson|json)$|bma-/i, `${f}: no data files ship`);
+  if (files.includes(RULESET_FILE)) assert.doesNotMatch(text(RULESET_FILE), /\b(LUP|BL|BLDG|MS|RC|RDE|TPL)_[A-Z0-9_]+\b|\/home\//, RULESET_FILE);
   // the client code reads p.LUP_FAR; data would look like "LUP_FAR":8 or LUP_FAR:8
   for (const f of code) assert.doesNotMatch(text(f), /["']?\b(LUP|BL|BLDG|MS|RC|RDE|TPL)_[A-Z0-9_]+["']?\s*:\s*["'\d[{]/, f);
 });

@@ -64,12 +64,19 @@ function report(st, c) {
 }
 const unit = (/** @type {string} */ u, /** @type {any} */ o) => (u === 'of' ? t('cmp.of7', { n: o.total }) : u);
 
-/** The report as a JSON object (machine keys stay in English). @param {import('../../state/store.js').State} st @param {any} c */
+/** The report as a JSON object (machine keys and text stay in English, whatever the UI language). FEAT-18: agent-readable export.
+ *  @param {import('../../state/store.js').State} st @param {any} c */
 export function reportJson(st, c) {
-  const strip = ({ color, F, cover, podium, ...o }) => ({ ...o, FAR: +o.FAR.toFixed(2), rows: o.rows.map((/** @type {any} */ r) => ({ label: r.label, floors: r.floors, total: r.total })) });
-  return { note: t('json.note'), lang: getLang(), plot: { corners_lnglat: st.plot, area_m2: Math.round(c.A), rai: +c.rai.toFixed(2) },
-    road: { side: st.roadEdge + 1, width_m: st.roadWidth, width_assumed: !st.roadWidthEdited }, inputs: st.intent, ruleSet: c.ruleSetVersion,
-    options: { A: strip(c.opts.A), B: strip(c.opts.B) } };
+  const fin = (/** @type {any} */ v) => (typeof v === 'number' && !Number.isFinite(v) ? null : v ?? null); // JSON has no NaN or Infinity
+  const strip = ({ color, F, cover, podium, ...o }) => ({ ...o, FAR: +o.FAR.toFixed(2), rows: o.rows.map((/** @type {any} */ r) => ({ label: r.label, floors: r.floors, total: r.total })),
+    checks: o.checks.map((/** @type {any} */ k) => ({ id: k.id, label: k.raw.label, pass: k.raw.pass === 'info' ? null : k.pass, measured: fin(k.raw.measured), limit: fin(k.raw.limit), unit: k.raw.unit ?? '' })),
+    notes: (o.notes ?? []).map((/** @type {any} */ n) => ({ code: n.code, text: n.text })) });
+  const e = c.env;
+  return { schema: 'dina/1', note: t('json.note'), lang: getLang(), plot: { corners_lnglat: st.plot, area_m2: Math.round(c.A), rai: +c.rai.toFixed(2) },
+    road: { side: st.roadEdge + 1, width_m: st.roadWidth, width_assumed: !st.roadWidthEdited }, inputs: st.intent, ruleSet: c.ruleSetVersion, ruleSetUrl: '/rules/bkk-2556-y10.v1.json',
+    rules: c.rules.filter((/** @type {any} */ r) => r.applies).map(({ id, nameEn, nameTh, value, unit, instrument, article, url, tag, applies }) => ({ id, nameEn, nameTh, value: fin(value), unit, instrument, article, url, tag, applies })),
+    envelope: { regime: e.regime ?? null, blocked: e.blocked, top_drawn_m: fin(e.hMax), top_legal_m: fin(e.hLaw), far_line_m: fin(e.farZ), max_floor_area_m2: fin(e.gfaMax), volume_m3: fin(e.volume) },
+    options: { A: c.opts.A && strip(c.opts.A), B: c.opts.B && strip(c.opts.B) } };
 }
 function download(/** @type {any} */ json) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' }));

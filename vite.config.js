@@ -2,6 +2,8 @@
 import { defineConfig } from 'vite';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
+import { RULESET } from './src/engine/rules/bkk-2556-y10.js';
+
 const root = new URL('./', import.meta.url);
 
 const used = new Set(); // shared: worker bundles are built first, and the main build writes the notice file
@@ -39,8 +41,15 @@ function thirdPartyLicences(emit = true) {
   };
 }
 
+/** FEAT-18: the versioned rule set as pretty JSON, for agents. Exported so the test can call it without Vite. */
+export function ruleSetJson() {
+  const { id, version, plan, zone, params, rows } = RULESET;
+  return JSON.stringify({ schema: 'dina-ruleset/1', id, version, plan, zone, params, rows, disclaimer: 'Concept study only. Not a permit and not legal advice.' }, null, 2) + '\n';
+}
+const ruleSetAsset = () => ({ name: 'ruleset-json', generateBundle() { this.emitFile({ type: 'asset', fileName: `rules/${RULESET.id}.v${RULESET.version}.json`, source: ruleSetJson() }); } });
+
 export default defineConfig({
-  plugins: [thirdPartyLicences()],
+  plugins: [thirdPartyLicences(), ruleSetAsset()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

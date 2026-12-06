@@ -106,7 +106,7 @@ function build(r, s) {
   return {
     A, W, fe, inputEdge: r.site.edges[fe]?.src ?? 0, toSvg: frame, a: ring[fe], b: ring[(fe + 1) % n], lengths: r.site.edges.map((x) => x.length), rai: r.site.areaRai, hr: W >= 10,
     env: { poly, z, area: tg.setbacks ? lawArea : A, setback, law: setback, lawP, lawArea, hMax: Math.max(0, ...z), hLaw, farZ: tg.far && e.allowed && e.farLineZ !== undefined ? e.farLineZ : null, blocked: e.allowed ? null : (e.reason ?? 'No building is allowed here.'), cap: e.regime === 'low' ? 23 : null,
-      allowed: e.allowed, reason: e.reason },
+      allowed: e.allowed, reason: e.reason, regime: e.regime, gfaMax: e.gfaMax, volume: (e.slices ?? []).reduce((v, x) => v + x.area * (x.z1 - x.z0), 0) }, // FEAT-18: read by the JSON export
     opts, missing: { A: opts.A ? null : why('A'), B: opts.B ? null : why('B') },
     plot: ring, rules: r.rules, warnings: r.warnings, ruleSetVersion: r.ruleSetVersion,
   };
