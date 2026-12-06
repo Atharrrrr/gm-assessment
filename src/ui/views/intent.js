@@ -4,6 +4,7 @@ import { h, icon, fmt } from '../dom.js';
 import { t } from '../i18n.js';
 import { centroid } from '../geom.js';
 import { nearestStations } from '../../data/transport.js';
+import * as program from './program.js'; // FEAT-28
 
 /** @param {import('../app.js').Ctx} ctx @param {Partial<import('../../state/store.js').State['intent']>} patch */
 const setI = ({ store }, patch) => store.set({ intent: { ...store.get().intent, ...patch } });
@@ -43,21 +44,24 @@ export function mount(el, ctx) {
       if (r.nearest) { setI(ctx, { nearStationM: r.nearest.distanceM }); stnNote.textContent = t('i.stn.res', { name: r.nearest.name ?? '', d: fmt(r.nearest.distanceM) }); }
       else stnNote.textContent = r.ok ? t('i.stn.none') : t('z.err', { e: r.sources.bma });
     } }, t('i.stn.auto')), stnNote);
+  const pgBox = h('section', { class: 'card pg' }), pgUp = program.mount(pgBox, ctx);
   el.append(
-    seg(ctx, 'type', t('i.type'), [['condo', t('i.type.condo')], ['office', t('i.type.office')], ['hotel', t('i.type.hotel')]], 'type', ['condo', 'office', 'hotel']),
+    seg(ctx, 'type', t('i.type'), [['condo', t('i.type.condo')], ['office', t('i.type.office')], ['hotel', t('i.type.hotel')], ['retail', t('i.type.retail')], ['mixed', t('i.type.mixed')]], 'type', ['condo', 'office', 'hotel', 'retail', 'mixed']),
     h('section', { class: 'card' }, h('div', { class: 'field' }, h('label', { for: 'fl' }, t('i.floors')), h('div', { class: 'slider' }, fl, flo), flh, h('p', { class: 'hint' }, t('i.floors.t')))),
     mixSet,
     h('section', { class: 'card' }, seg(ctx, 'park', t('i.park'), [['basement', t('i.park.b')], ['podium', t('i.park.p')]], 'parking'), h('p', { class: 'hint' }, t('i.park.t')), stnBox),
+    pgBox,
     h('details', { class: 'more later' }, h('summary', {}, t('i.later')), h('ul', {}, h('li', {}, t('i.later.1')), h('li', {}, t('i.later.2')))));
   return (/** @type {import('../../state/store.js').State} */ st) => {
-    const I = st.intent;
+    const I = st.intent, hasMix = I.type === 'condo' || I.type === 'mixed'; // the unit mix applies to condo and mixed use
     el.querySelectorAll('input[type=radio]').forEach((r) => { const x = /** @type {HTMLInputElement} */ (r); x.checked = /** @type {any} */ (I)[/** @type {any} */ ({ type: 'type', park: 'parking' })[x.name]] === x.value; });
     fl.value = String(I.floors); flo.textContent = fmt(I.floors); flh.textContent = t('i.floors.h', { n: I.floors, h: I.floors * 3 });
-    mix.forEach((m) => { m.r.value = String(I.mix[/** @type {'studio'} */ (m.k)]); m.r.disabled = I.type !== 'condo'; m.o.textContent = I.mix[/** @type {'studio'} */ (m.k)] + '%'; });
+    mix.forEach((m) => { m.r.value = String(I.mix[/** @type {'studio'} */ (m.k)]); m.r.disabled = !hasMix; m.o.textContent = I.mix[/** @type {'studio'} */ (m.k)] + '%'; });
     bar.querySelectorAll('span').forEach((sp, i) => { sp.style.width = I.mix[/** @type {'studio'} */ (KEYS[i])] + '%'; });
-    bar.hidden = I.type !== 'condo';
-    tot.textContent = I.type === 'condo' ? t('i.total', { n: I.mix.studio + I.mix.one + I.mix.two }) : t('i.mix.na');
+    bar.hidden = !hasMix;
+    tot.textContent = hasMix ? t('i.total', { n: I.mix.studio + I.mix.one + I.mix.two }) : t('i.mix.na');
     stnBox.hidden = I.type !== 'hotel'; // only the hotel use rule needs a station distance
+    pgUp(st);
     if (document.activeElement !== stn) stn.value = I.nearStationM === undefined ? '' : String(I.nearStationM);
   };
 }

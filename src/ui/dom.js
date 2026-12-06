@@ -51,6 +51,8 @@ const ICON = {
   condo: ['M5 21V4l9-2v19M14 8h5v13M5 21h15M8.5 7.5h2M8.5 11h2M8.5 14.5h2M17 12h.1M17 16h.1'],
   office: ['M4 21V6l8-3 8 3v15M4 21h16M9 10h2M13 10h2M9 14h2M13 14h2M10.5 21v-3h3v3'],
   hotel: ['M3 18V6M3 14h18v4M21 14v-2.5A2.5 2.5 0 0 0 18.5 9H11v5', 'o:7,11,1.6'],
+  retail: ['M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 9M9.5 20v-5h5v5'], // FEAT-27 (Lucide 'store', ISC)
+  mixed: ['M4 21V8l6-3v16M10 9h10v12M4 21h16M13 13h4M13 17h4M6.5 11h1M6.5 15h1'], // FEAT-27
   export: ['M12 15V3M7 8l5-5 5 5M5 14v6h14v-6'], dot: ['o:12,12,2'],
 };
 /** @param {string} name @param {number} [size] */
