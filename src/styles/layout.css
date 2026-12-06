@@ -1,1 +1,2 @@
-/* FEAT-P3: layout styles (per-feature file, owned by one agent). */
+/* FEAT-29: plan legend lines. Unplaced spaces get a warning colour. */
+.plan-warn{fill:var(--warn, var(--text));font-weight:600}
