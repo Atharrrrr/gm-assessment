@@ -161,10 +161,10 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
     const o = fromHash(loc?.hash ?? '', state.intent), same = o.plot && o.plot.length === state.plot.length
       && o.plot.every((q, i) => Math.abs(q[0] - state.plot[i][0]) < 1e-6 && Math.abs(q[1] - state.plot[i][1]) < 1e-6);
     if (same) delete o.plot;
-    if (o.program && state.program && encode(o.program) === encode(state.program)) delete o.program;
+    if (o.program && state.program && encode(o.program) === encode(state.program)) o.program = state.program; // same object: no recompute, and not reset below
     if (o.intent && o.intent.type === state.intent.type) delete o.intent; // keep the same object: no false "recalculated"
-    // A full link (with p) without r2 or z means no second road and the auto zone.
-    set(/[#&]p=/.test(loc?.hash ?? '') ? { roadEdge2: -1, zone: 'auto', ...o } : o);
+    // A full link (with p) without r2, z or pg means no second road, the auto zone and the default programme.
+    set(/[#&]p=/.test(loc?.hash ?? '') ? { roadEdge2: -1, zone: 'auto', program: null, ...o } : o);
   });
   return api;
 }

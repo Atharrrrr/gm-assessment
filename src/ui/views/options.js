@@ -41,7 +41,7 @@ export function mount(el, { store }) {
       if (!o) { e.body.replaceChildren(h('div', { class: 'cardhead' }, h('b', {}, k === 'C' ? t('o.name', { k, name: t('opt.C.name') }) : t('cmp.opt', { k }))), h('p', { class: 'hint' }, c.missing?.[k] ? engineText(c.missing[k]) : t('o.c.none'))); return; }
       const all = o.pass === o.total;
       e.body.replaceChildren(
-        h('div', { class: 'cardhead' }, h('span', { class: 'sw', style: 'background:' + o.color }), h('b', {}, t('o.name', { k, name: t(`opt.${k}.name`) })), chip(t('o.checks', { a: o.pass, b: o.total }), all ? 'pass' : 'fail')),
+        h('div', { class: 'cardhead' }, h('span', { class: 'sw', style: 'background:' + o.color }), h('b', {}, t('o.name', { k, name: t(`opt.${k}.name`) })), c.zone?.useChecked === false ? chip(t('f23.chip.part', { a: o.pass, b: o.total }), 'assumed') : chip(t('o.checks', { a: o.pass, b: o.total }), all ? 'pass' : 'fail')),
         h('p', { class: 'hint' }, t('o.blurb.' + k) + (k === 'A' && stepsBack(o.rows) ? ' ' + t('o.blurb.A.step') : '')),
         h('div', { class: 'kpis3' }, kpi(t('k.gfa'), fmt(o.GFA), 'm²'), kpi(t('k.open'), fmt(o.open), '%'), kpi(t('k.height'), fmt(o.height), 'm')));
     });

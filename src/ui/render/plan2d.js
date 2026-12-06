@@ -75,9 +75,9 @@ const area0 = (/** @type {XY[]} */ p) => Math.abs(p.reduce((a, v, i) => { const 
  */
 export function render(svg, st, c) {
   const o = c.opts[st.opt];
-  if (!o || !o.rows.length) { svg.replaceChildren(); return null; }
+  if (!o || !o.rows.length) { svg.replaceChildren(); ctx = null; return null; }
   const rows = planRows(o.rows, st), idx = Math.min(st.floor === null ? Math.max(0, rows.findIndex((r) => r.typical)) : st.floor, rows.length - 1), lv = rows[idx];
-  if (lv.poly.length < 3) { svg.replaceChildren(); return null; }
+  if (lv.poly.length < 3) { svg.replaceChildren(); ctx = null; return null; }
   const fr = (/** @type {number[][]} */ p) => /** @type {XY[]} */ (p.map((v) => c.toSvg(/** @type {XY} */ (v))));
   const plot = fr(c.plot), a = c.toSvg(c.a), b = c.toSvg(c.b), cen = centroid(fr(lv.poly));
   let th = -Math.atan2(b[1] - a[1], b[0] - a[0]);
@@ -92,7 +92,7 @@ export function render(svg, st, c) {
   const vw = Wd + 14, vh = D + 26, ppu = Math.min((svg.clientWidth || 600) / vw, (svg.clientHeight || 400) / vh) || 1; u = 1 / ppu;
   const eds = /** @type {any[]} */ ((((/** @type {any} */ (st).edits || {})[st.opt]) || {})[lv.from] || []);
   const lo = { plate: /** @type {any} */ ([[poly]]), floor: lv.from, floors: Math.max(1, o.floors), type: st.intent.type, program: effective(/** @type {any} */ (st).program, /** @type {any} */ (st.intent.type), Math.max(1, o.floors)), mix: /** @type {Record<string, number>} */ (st.intent.mix), roadDir: /** @type {[number, number]} */ ([0, -1]), f2f: /** @type {any} */ (st).assumptions?.f2f || 3 }; // the plan frame has the road at the top (low y)
-  const lay = lv.parking ? null : layout(lo, eds), names = /** @type {Record<string, string>} */ ({});
+  const lay = lv.parking ? null : layout(lo, eds), names = /** @type {Record<string, string>} */ (Object.create(null)); // ids come from the URL: no prototype keys
   for (const sp of lo.program.spaces) names[sp.id] = sp.custom ? sp.name : t(sp.name);
   ctx = lay ? { opts: lo, design: st.opt, floor: lv.from, edits: eds, L: lay, names, rows, idx } : null;
   if (lv.parking) {
@@ -105,7 +105,8 @@ export function render(svg, st, c) {
     [...lay.rooms].sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind)).forEach((r) => room(g, r, lab(r), r.kind === 'unit' || r.kind === 'space' ? `${Math.round(r.area)} m²` : r.id === 'core' ? t('plan.core2') : '', short(r)));
     const r = (/** @type {number} */ x) => fmt(x), sum = (/** @type {string[]} */ ks) => lay.rooms.filter((x) => ks.includes(x.kind)).reduce((n, x) => n + x.area, 0), units = lay.rooms.filter((x) => x.kind === 'unit');
     const hm = sum(['unit']), sp = sum(['space']), cr = sum(['core']), ci = sum(['corridor', 'lobby']), A0 = area0(poly), word = t('layout.w.' + (units.length && units.every((x) => x.ref === 'shop') ? 'retail' : st.intent.type));
-    const parts = [...(hm ? [`${word} ${r(hm)}`] : []), ...(sp ? [`${t('layout.spaces')} ${r(sp)}`] : []), `${t('layout.core')} ${r(cr)}`, `${t('layout.corr')} ${r(ci)}`, `${t('layout.walls')} ${r(Math.max(0, A0 - hm - sp - cr - ci))}`];
+    const rest = A0 - hm - sp - cr - ci;
+    const parts = [...(hm ? [`${word} ${r(hm)}`] : []), ...(sp ? [`${t('layout.spaces')} ${r(sp)}`] : []), `${t('layout.core')} ${r(cr)}`, `${t('layout.corr')} ${r(ci)}`, `${t('layout.walls')} ${r(rest > -1 ? Math.max(0, rest) : rest)}`]; // a negative rest (rooms overlap) shows as it is
     out.push(T(0, D + 6.5 + 36 * u, 10, `${parts.join(' + ')} = ${r(A0)} m²`, { a: 'start', c: 'plan-room' }));
     const sc = lay.score, fl = floorName(lv.from), line = /** @type {[string, boolean][]} */ ([[t('layout.daylit', { p: fmt(sc.daylitPct) }), false], ...(sc.adjacencyTotal ? [[t('layout.adj', { m: sc.adjacencyMet, n: sc.adjacencyTotal }), false]] : []), ...(lay.unmet.length ? [[t('layout.unmet', { f: fl, l: lay.unmet.map((i) => names[i] || i).join(', ') }), true]] : [])]);
     line.forEach(([x, warn], i) => out.push(T(Wd, D + 6.5 + (20 + 12 * i) * u, 10, x, { a: 'end', c: 'plan-room' + (warn ? ' plan-warn' : '') })));

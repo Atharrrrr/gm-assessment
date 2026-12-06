@@ -216,6 +216,9 @@ describe('FEAT-10 fix pass', () => {
     assert.equal(s.get().intent.type, 'hotel'); assert.equal(s.get().intent.floors, 40); assert.equal(s.get().intent.parking, 'podium');
     win.location.hash = toHash(s.get()); win.fire();                       // rounded plot: not replaced
     assert.equal(s.get().plot, plot);
+    const prog = { type: 'hotel', spaces: [] }; s.set({ program: prog });   // FEAT-28: a full link keeps an equal programme, drops it when pg is missing
+    win.location.hash = toHash(s.get()); win.fire(); assert.equal(s.get().program, prog);
+    win.location.hash = toHash({ ...s.get(), program: null }); win.fire(); assert.equal(s.get().program, null);
     s.checkpoint(); for (let i = 0; i < 120; i++) s.checkpoint();
     assert.equal(s.get().undoN, 100);
   });

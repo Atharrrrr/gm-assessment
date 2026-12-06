@@ -40,8 +40,9 @@ export function parseZoneQuery(q) {
 
 /** The where clause for a zone query. Zone code characters are limited by parseZoneQuery, so the text is safe. @param {{ zone: string, sub: string }} p */
 export function zoneWhere(p) {
-  if (p.sub) return `${lup('SUBZON')} LIKE '${toThaiDigits(p.sub)}%'`;
-  return p.zone === 'ขาว' || p.zone === 'ทหาร' ? `${lup('ZONE')} = '${p.zone}'` : `${lup('ZONE')} LIKE '${toThaiDigits(p.zone)}%'`;
+  if (p.sub) return `${lup('SUBZON')} = '${toThaiDigits(p.sub)}'`;
+  // the fields hold exact codes ('ย.๑๐', 'ย.๑๐-๙'): only a bare group ('ย.') is a prefix search, so ย.1 does not list ย.10
+  return p.zone.endsWith('.') ? `${lup('ZONE')} LIKE '${p.zone}%'` : `${lup('ZONE')} = '${toThaiDigits(p.zone)}'`;
 }
 
 /** Plain-name key of a zone group (text key `zm.use.<key>`). Groups follow the BMA use text of each zone (read live 2026-12-06). @param {string} zone */

@@ -63,8 +63,9 @@ export function mount(el, { store }) {
     h('p', { class: 'hint' }, t('r.legend')));
   let rulesKey = '';
   return (/** @type {import('../../state/store.js').State} */ st, /** @type {any} */ c) => {
-    const zc = /** @type {string} */ (/** @type {any} */ (toInputs(st)).zone), zr = c?.zone ?? { code: zc, far: P.far, osrPctGfa: P.osrPctGfa }; // the fallback keeps the old ย.10 values until the engine gives c.zone
-    zoneCode.textContent = zr.code; zoneName.textContent = zName(zr.code); zoneFar.textContent = t('z.far', { far: fmt(zr.far), osr: fmt(zr.osrPctGfa, Number.isInteger(zr.osrPctGfa) ? 0 : 1) });
+    const zc = /** @type {string} */ (/** @type {any} */ (toInputs(st)).zone), zd = zoneDef(zc), zr = c?.zone ?? { code: zd?.code ?? zc, far: zd?.far ?? null, osrPctGfa: zd?.osrPctGfa ?? null }; // no result yet (or refused): the zone's own values, never ย.10's
+    zoneCode.textContent = zr.code; zoneName.textContent = zName(zr.code); zoneFar.hidden = zr.far == null || zr.osrPctGfa == null;
+    if (!zoneFar.hidden) zoneFar.textContent = t('z.far', { far: fmt(zr.far), osr: fmt(zr.osrPctGfa, Number.isInteger(zr.osrPctGfa) ? 0 : 1) });
     if (document.activeElement !== pick) pick.value = st.zone; previewNote.hidden = c?.zone?.useChecked !== false;
     TOGGLES.forEach((k) => { /** @type {HTMLInputElement} */ (el.querySelector('#tg-' + k)).checked = st.env[k]; });
     callout.hidden = st.roadWidth >= 10; hrNote.hidden = st.roadWidth < 10; // the high-rise rule only bites on a narrow road

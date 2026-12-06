@@ -60,7 +60,7 @@ export function mount(el, ctx) {
   async function run() {
     ctl?.abort();
     const text = store.get().query.trim();
-    if (!text) { items = []; active = -1; msg.textContent = ''; draw(); return; }
+    if (!text) { q.removeAttribute('aria-busy'); items = []; active = -1; msg.textContent = ''; draw(); return; }
     const my = ctl = new AbortController();
     msg.textContent = t('sr.busy'); q.setAttribute('aria-busy', 'true');
     const r = await search(text, { signal: my.signal });

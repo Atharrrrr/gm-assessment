@@ -85,7 +85,7 @@ function report(st, c) {
   const ring = c.plot.map((/** @type {[number, number]} */ v) => c.toSvg(v));
   frag.append(h('div', { class: 'letterhead' }, h('img', { src: new URL('../assets/dina-logo-print.png', import.meta.url).href, alt: 'DINA ดินา' }), h('p', { class: 'lh-sub' }, t('rep.sub'))),
     h('h2', { id: 'rep-title', tabindex: -1 }, t('rep.title')), h('p', { class: 'banner-in' }, t('app.notice')),
-    h('p', {}, t('rep.date', { d: new Date().toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }), s: place, z: c.zone?.code || zone.code || 'ย.10' })),
+    h('p', {}, t('rep.date', { d: new Date().toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }), s: place, z: c.zone?.code || zone.code || 'ย.10' })), c.zone?.useChecked === false ? h('p', { class: 'inline-warn' }, t('f23.zone.preview')) : '',
     h('h3', {}, t('rep.h1')), h('div', { class: 'plotrow' }, h('p', {}, t('rep.plot', { a: fmt(c.A), r: fmt(c.rai, 2), n: st.roadEdge + 1, l: fmt(c.lengths[c.fe], 1), w: fmt(st.roadWidth, 1) }), ' ', st.roadWidthEdited ? t('rep.set') : chip(t('chip.assumed'), 'assumed'),
       second(st) >= 0 ? [' ', t('rep.plot2', { n: second(st) + 1, w: fmt(st.roadWidth2, 1) }), ' ', st.roadWidth2Edited ? t('rep.set') : chip(t('chip.assumed'), 'assumed')] : ''), plotDims(ring, c.fe)),
     h('h3', {}, t('rep.h2')), h('ul', { class: 'rep-rules' }, c.rules.filter((/** @type {any} */ r) => r.applies && r.tag !== 'Q').slice(0, 8).map((/** @type {any} */ r) => { const x = ruleView(r), src = `${x.instr}, ${x.article}`; return h('li', {}, `${x.name}: ${typeof r.value === 'number' ? ruleValue({ value: x.value, unit: x.unit }) : ''}`, ' ', h('small', {}, /^https?:\/\//.test(r.url) ? h('a', { href: r.url, target: '_blank', rel: 'noopener' }, src) : src, ' '), tagChip(r.tag)); })),
@@ -142,7 +142,7 @@ export function mount(el, ctx) {
       h('button', { type: 'button', class: 'btn primary', onclick: () => dlg.close() }, t('btn.close')))));
   document.body.append(dlg);
   ctx.openReport = () => { const c = ctx.vm(); if (!c?.opts.A || !c.opts.B) return; body.replaceChildren(report(store.get(), c)); dlg.showModal(); dlg.scrollTop = 0; document.getElementById('rep-title')?.focus({ preventScroll: true }); };
-  const tbl = h('div'), says = h('p', { class: 'says' }), prev = ['A', 'B', 'C'].map((k) => ({ k, svg: s('svg', { class: 'pv-svg', 'aria-hidden': 'true' }) }));
+  const tbl = h('div', { class: 'cmp-scroll', tabindex: 0, role: 'region', 'aria-label': t('cmp.t') }), says = h('p', { class: 'says' }), prev = ['A', 'B', 'C'].map((k) => ({ k, svg: s('svg', { class: 'pv-svg', 'aria-hidden': 'true' }) }));
   const previews = h('div', { class: 'previews', role: 'group', 'aria-label': t('cmp.show') }, prev.map((p) => h('button', { type: 'button', class: 'pv', 'data-k': p.k, onclick: () => store.set({ opt: p.k, floor: null }) }, p.svg,
     h('span', { class: 'pv-cap' }, h('i', { class: 'sw', style: 'background:var(--scene-design-' + p.k.toLowerCase() + ')' }), t('cmp.opt', { k: p.k })))));
   el.append(previews, h('div', { class: 'row between' }, h('h3', { class: 'sub' }, t('cmp.t')), chip(t('chip.concept'), 'info')), tbl,
@@ -167,7 +167,8 @@ export function mount(el, ctx) {
     tbl.replaceChildren(h('table', { class: 'cmp' }, h('caption', { class: 'sr' }, t('cmp.cap')),
       h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, t('cmp.measure')), h('th', { scope: 'col', class: 'colA' }, h('span', { class: 'sw', style: 'background:var(--scene-design-a)' }), t('cmp.opt', { k: 'A' })), h('th', { scope: 'col', class: 'colB' }, h('span', { class: 'sw', style: 'background:var(--scene-design-b)' }), t('cmp.opt', { k: 'B' })), cs.map(() => h('th', { scope: 'col', class: 'colC' }, h('span', { class: 'sw', style: 'background:var(--scene-design-c)' }), t('cmp.opt', { k: 'C' }))), h('th', { scope: 'col' }, t('cmp.diff')))),
       h('tbody', {}, ROWS.map(([id, u, f]) => { const va = f(a), vb = f(b), mx = Math.max(...ks.map((k) => f(c.opts[k])));
-        return h('tr', {}, h('th', { scope: 'row' }, t('cmp.' + id), has('cmp.' + id + '.t') ? h('small', {}, t('cmp.' + id + '.t')) : null), cell('A', va, mx, u, a), cell('B', vb, mx, u, b), cs.map((k) => cell(k, f(c.opts[k]), mx, u, c.opts[k])), h('td', { class: 'diff' }, sign(va - vb))); }))));
+        return h('tr', {}, h('th', { scope: 'row' }, t('cmp.' + id), has('cmp.' + id + '.t') ? h('small', {}, t('cmp.' + id + '.t')) : null), cell('A', va, mx, u, a), cell('B', vb, mx, u, b), cs.map((k) => cell(k, f(c.opts[k]), mx, u, c.opts[k])), h('td', { class: 'diff' }, sign(va - vb))); }))),
+      c.zone?.useChecked === false ? h('p', { class: 'inline-warn' }, t('f23.zone.preview')) : '');
     says.replaceChildren(meaning(c));
   };
 }

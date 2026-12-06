@@ -14,6 +14,7 @@
 .zm-sw{flex:none;width:18px;height:18px;border-radius:var(--r-xs);border:1px solid var(--border-strong)}
 .zm-tx{flex:1;min-width:0}.zm-tx small{display:block;color:var(--muted)}
 .zm-sup{flex:none;font-size:var(--fs-xs);padding:1px var(--s-2);border-radius:var(--r-pill);background:var(--pass-bg);color:var(--pass);font-weight:600}
+.zm-part{background:var(--assumed-bg);color:var(--assumed)}
 .zm-src{color:var(--muted);font-size:var(--fs-xs)}
 .sr-opt{cursor:pointer;grid-template-columns:auto 1fr}
 .sr-opt[aria-selected=true]{border-color:var(--accent);background:var(--accent-soft)}

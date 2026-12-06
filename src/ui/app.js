@@ -8,6 +8,7 @@ import { plotMetres, area } from './geom.js';
 import { longestSide } from './format.js';
 import { toViewModel } from '../state/viewmodel.js';
 import { problemOf } from '../state/problem.js';
+import { toInputs } from '../state/store.js';
 import { installLayers, updateLayers, retheme } from '../scene/layers.js';
 import { fitPlot, edgeAt } from '../scene/map.js';
 import { createDrawing } from '../scene/draw.js';
@@ -302,8 +303,9 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   }
 
   function notify(/** @type {import('../state/store.js').State} */ st) {
-    // FEAT-30: room edits are tied to the plate, so a new plot or road side drops them
-    if ((st.plot !== prev.plot || st.roadEdge !== prev.roadEdge) && Object.keys(/** @type {any} */ (st).edits ?? {}).length) queueMicrotask(() => S.set(/** @type {any} */ ({ edits: {} })));
+    // FEAT-30: room edits are absolute rectangles on one plate: any input that can change the plates or the programme drops them
+    const plateKey = (/** @type {any} */ x) => JSON.stringify([toInputs(x), x.program]);
+    if (Object.keys(/** @type {any} */ (st).edits ?? {}).length && plateKey(st) !== plateKey(prev)) queueMicrotask(() => S.set(/** @type {any} */ ({ edits: {} })));
     if (st.step === prev.step) {
       if (st.plot !== prev.plot && st.plot.length >= 3) { const a = area(plotMetres(st.plot)); announce(t('ann.plot', { a: fmt(a), r: fmt(a / 1600, 2) })); }
       else if ((st.intent !== prev.intent || st.env !== prev.env || st.roadWidth !== prev.roadWidth) && st.step >= 3) announce(t('ann.recalc'));
@@ -316,8 +318,10 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   async function showHome() {
     homeOff?.();
     const el = document.body.appendChild(h('div', { id: 'home' }));
+    const behind = ['shell', 'map'].map((id) => document.getElementById(id)).filter((x) => x), hide = (/** @type {boolean} */ on) => behind.forEach((x) => { /** @type {HTMLElement} */ (x).inert = on; });
+    hide(true); // the home page covers the app: keyboard and screen readers stay on it
     const { mountHome } = await import('./views/home.js');
-    const close = () => { off(); el.remove(); homeOff = null; };
+    const close = () => { off(); el.remove(); hide(false); homeOff = null; };
     const off = mountHome(el, {
       onSample: async () => { close(); (await import('./tour.js')).startTour(ctx); },
       onStart: () => { close(); go(1); },

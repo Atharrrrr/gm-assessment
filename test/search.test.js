@@ -19,8 +19,8 @@ describe('FEAT-25 search parsing', () => {
   });
   test('where clauses use Thai digits and stay safe', () => {
     assert.equal(toThaiDigits('ย.10-10'), 'ย.๑๐-๑๐');
-    assert.equal(zoneWhere({ zone: 'ย.10', sub: '' }), "LUP_ZONE LIKE 'ย.๑๐%'");
-    assert.equal(zoneWhere({ zone: 'ย.10', sub: 'ย.10-1' }), "LUP_SUBZON LIKE 'ย.๑๐-๑%'");
+    assert.equal(zoneWhere({ zone: 'ย.10', sub: '' }), "LUP_ZONE = 'ย.๑๐'");
+    assert.equal(zoneWhere({ zone: 'ย.10', sub: 'ย.10-1' }), "LUP_SUBZON = 'ย.๑๐-๑'");
     assert.equal(zoneWhere({ zone: 'ย.', sub: '' }), "LUP_ZONE LIKE 'ย.%'");
     assert.equal(zoneWhere({ zone: 'ขาว', sub: '' }), "LUP_ZONE = 'ขาว'");
   });
@@ -64,7 +64,7 @@ describe('FEAT-25 search flow', () => {
     globalThis.fetch = async (u) => { urls.push(String(u)); return new Response(JSON.stringify({ features: [{ attributes: { LUP_ZONE: 'ย.๑๐' } }] })); };
     try {
       const r = await search('ย.10');
-      assert.equal(urls.length, 1); assert.match(decodeURIComponent(urls[0].replace(/\+/g, ' ')), /MapServer\/1\/query.*LUP_ZONE LIKE 'ย\.๑๐%'/);
+      assert.equal(urls.length, 1); assert.match(decodeURIComponent(urls[0].replace(/\+/g, ' ')), /MapServer\/1\/query.*LUP_ZONE = 'ย\.๑๐'/);
       assert.deepEqual(r.results.map((x) => x.code), ['ย.10']);
       clearCache(); globalThis.fetch = async () => new Response('x', { status: 500 });
       assert.equal((await search('ย.9')).ok, false);

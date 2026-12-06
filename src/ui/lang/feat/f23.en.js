@@ -1,6 +1,7 @@
 // FEAT-23/27: en texts (per-feature file; see i18n.js).
 export default {
   'f23.zone.preview': 'Rules for this zone are only partly checked. Floor area and open space are checked. Use rules are not.',
+  'f23.chip.part': '{a} of {b} pass · use rules not checked',
   'f23.zone.unsupported': 'This tool cannot check a building in this zone.',
   'f23.use.unchecked': 'Not checked',
   'f23.type.retail': 'Shops',

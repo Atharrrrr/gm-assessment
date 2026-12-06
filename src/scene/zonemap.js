@@ -4,6 +4,7 @@
 import polylabel from 'polylabel';
 import { fetchZoneTile } from '../data/search.js';
 import { supportedZone } from '../ui/format.js';
+import { zoneDef } from '../engine/rules/zones.js';
 import { h } from '../ui/dom.js';
 import { t } from '../ui/i18n.js';
 
@@ -99,7 +100,7 @@ export function installZoneMap(map, { onSelect } = {}) {
     if (k === lastKey) return; lastKey = k;
     list.replaceChildren(...zs.map((z) => h('li', {}, h('button', { type: 'button', class: 'zm-item', 'aria-pressed': String(z.zone === s.sel || z.sub === s.sel), onclick: () => selectZone(map, z.zone === s.sel ? '' : z.zone) },
       h('span', { class: 'zm-sw', style: `background:${z.c}` }), h('span', { class: 'zm-tx' }, h('b', {}, z.zone), ' ', h('small', {}, t('zm.use.' + z.use))),
-      supportedZone(z.zone) ? h('span', { class: 'zm-sup' }, t('zm.sup')) : null))));
+      supportedZone(z.zone) ? h('span', { class: 'zm-sup' }, t('zm.sup')) : zoneDef(z.zone)?.status === 'preview' ? h('span', { class: 'zm-sup zm-part' }, t('zm.part')) : null))));
   }
   s.sync = () => {
     toggle.checked = s.visible; lastKey = '';
@@ -109,10 +110,14 @@ export function installZoneMap(map, { onSelect } = {}) {
   };
 
   /* ---------- data ---------- */
-  function publish() {
-    const src = /** @type {any} */ (map.getSource(SRC)), l = /** @type {any} */ (map.getSource(LSRC));
-    src?.setData({ type: 'FeatureCollection', features: [...feats.values()] });
-    l?.setData({ type: 'FeatureCollection', features: [...labels.values()] });
+  let queued = 0;
+  function publish() { // tiles arrive in bursts: one setData for the burst, not one per tile
+    clearTimeout(queued);
+    queued = /** @type {any} */ (setTimeout(() => {
+      const src = /** @type {any} */ (map.getSource(SRC)), l = /** @type {any} */ (map.getSource(LSRC));
+      src?.setData({ type: 'FeatureCollection', features: [...feats.values()] });
+      l?.setData({ type: 'FeatureCollection', features: [...labels.values()] });
+    }, 60));
   }
   s.load = () => {
     if (!s.visible || map.getZoom() < MIN_ZOOM) { s.sync(); return; }

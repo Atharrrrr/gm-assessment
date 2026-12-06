@@ -2,6 +2,7 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { layoutFloor, layoutDesign, residual } from '../src/engine/layout/index.js';
+import { MAX_ITEMS } from '../src/engine/layout/floor.js';
 import { clip } from '../src/engine/geo/clip.js';
 import { multiArea } from '../src/engine/geo/polygon.js';
 import en from '../src/ui/lang/feat/f29.en.js';
@@ -76,6 +77,13 @@ describe('FEAT-29 layout engine', () => {
     assert.match(ov.reason, /overlaps/);
     assert.match(run(P, { edits: [{ op: 'remove', id: 'core' }] }).reason, /core stays/);
     assert.match(run(P, { edits: [{ op: 'move', id: 'nope', dx: 1, dy: 0 }] }).reason, /no such room/);
+  });
+  test('a crafted programme cannot freeze the page: at most MAX_ITEMS spaces per floor, the rest unmet', () => {
+    const spaces = Array.from({ length: 40 }, (_, i) => ({ id: 'custom-' + i, name: 'x' + i, custom: true, qty: 200, areaM2: 6, shape: 'any', floors: { mode: 'all', list: [] }, adjacent: ['custom-' + ((i + 1) % 40)], daylight: false, frontage: false }));
+    const t0 = performance.now(), L = run(box(80, 60), { program: { type: 'condo', spaces } });
+    assert.ok(performance.now() - t0 < 2000, 'fast');
+    assert.ok(L.rooms.filter((r) => r.kind === 'space').length <= MAX_ITEMS);
+    assert.ok(L.unmet.length > 0);
   });
   test('layoutDesign: parking floors, shared typical floors, timing', () => {
     const plates = [{ plate: box(50, 40) }, ...Array.from({ length: 10 }, () => ({ plate: box(50, 40) })), { plate: box(50, 40), parking: true }];

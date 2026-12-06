@@ -14,6 +14,9 @@ const CORR = 1.8, DMIN = 7.5, DMAX = 10, MIN_UNIT = 20; // A: corridor width, da
 const HIGH_RISE_M = 23, SECOND_STAIR_LEN = 24; // A: high-rise from 23 m (Building Control Act, to confirm); a separate second stair when the corridor is 24 m or longer
 const LIFT_M2 = 8, STAIR_M2 = 16, LIFT_PER_M2 = 8000; // A: lift with landing, fire stair with landing, one lift per 8,000 m² of total floor area
 
+/** Most programme spaces placed on one floor (lobby included). */
+export const MAX_ITEMS = 40;
+
 /** Spaces of the programme that sit on this floor, one entry per copy. @param {import('../p3.d.ts').Program|null|undefined} prog @param {number} floor */
 export function specsOn(prog, floor) {
   return (prog ? prog.spaces : []).filter((s) => s.floors.mode === 'all' || (s.floors.list || []).includes(floor) || (s.floors.mode === 'one' && !s.floors.list.length && floor === 0));
@@ -83,12 +86,14 @@ function build(o, a, specs) {
   for (const sp of specs) for (let k = 0; k < Math.max(1, sp.qty); k++) items.push({ sp, id: sp.qty > 1 ? `${sp.id}#${k + 1}` : sp.id });
   const strength = (/** @type {SpaceReq} */ s) => (s.id === 'lobby' ? 10 : 0) + 2 * +s.frontage + 2 * +s.daylight + s.adjacent.length;
   items.sort((p, q) => strength(q.sp) - strength(p.sp) || (p.id < q.id ? -1 : 1));
+  const unmet = /** @type {string[]} */ ([]);
+  // the swap pass below grows about n^3: 40 spaces take ~0.1 s, 60 take ~3 s. Extra copies are reported as unmet.
+  for (const it of items.splice(MAX_ITEMS)) if (!unmet.includes(it.sp.id)) unmet.push(it.sp.id);
   const cost = (/** @type {SpaceReq} */ sp, /** @type {{ c: number[], outer: boolean }} */ g) => {
     let c = (sp.frontage ? 3 : 0) * roadD(g.c[0], g.c[1]) / L + (sp.daylight || !g.outer ? 0 : 1);
     for (const adj of sp.adjacent) { const t = centre(adj); if (t.length) c += 2 * Math.min(...t.map((q) => Math.hypot(q[0] - g.c[0], q[1] - g.c[1]))) / L; }
     return c;
   };
-  const unmet = /** @type {string[]} */ ([]);
   for (const it of items) {
     const sp = it.sp, ar = sp.areaM2, cands = [];
     for (const r of regions) {

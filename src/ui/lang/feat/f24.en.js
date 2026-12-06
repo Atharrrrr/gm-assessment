@@ -8,6 +8,7 @@ export default {
   'zm.err': 'The city zoning data is not available right now. The map still works. Try again in a moment.',
   'zm.none': 'No zones in this view.',
   'zm.sup': 'DINA checks this zone',
+  'zm.part': 'Partly checked',
   'zm.src': 'Zones: BMA City Planning Department. The Gazette map is the legal reference.',
   'zm.use.rural-cons': 'Rural and farmland conservation',
   'zm.use.rural': 'Rural and farmland',

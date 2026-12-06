@@ -96,7 +96,7 @@ export function mountHome(container, opts) {
     const logo = h('img', { class: 'home-logo', src: new URL('../assets/dina-logo@2x.png', import.meta.url).href, alt: 'DINA ดินา' });
     container.replaceChildren(h('div', { class: 'home', role: 'region', 'aria-label': t('home.aria') }, h('div', { class: 'home-in' },
       h('header', { class: 'home-top' }, h('span', { class: 'plate' }, logo)),
-      h('section', { class: 'home-hero' }, h('p', { class: 'eyebrow' }, t('home.eyebrow')), h('h1', {}, t('home.title')), h('p', { class: 'lead' }, t('home.sub')),
+      h('section', { class: 'home-hero' }, h('p', { class: 'eyebrow' }, t('home.eyebrow')), h('h1', { tabindex: -1 }, t('home.title')), h('p', { class: 'lead' }, t('home.sub')),
         h('div', { class: 'home-act' }, act('home.sample', opts.onSample, true), act('home.start', opts.onStart, false)),
         hero(), h('ol', { class: 'flow' }, [1, 2, 3, 4, 5].map((i) => h('li', {}, h('b', {}, t(`home.flow.${i}.t`)), h('span', {}, t(`home.flow.${i}.d`)))))),
       h('section', { class: 'home-side' }, form, h('p', { class: 'hint' }, t('home.note'))))));
