@@ -17,7 +17,7 @@ import f24en from '../src/ui/lang/feat/f24.en.js';
 import f28en from '../src/ui/lang/feat/f28.en.js';
 import f29en from '../src/ui/lang/feat/f29.en.js';
 import f30en from '../src/ui/lang/feat/f30.en.js';
-import { PLACES, findPlaces, plotAt, longestSide, ruleValue, isShortValue, zoneFacts } from '../src/ui/format.js';
+import { plotAt, longestSide, ruleValue, isShortValue, zoneFacts } from '../src/ui/format.js';
 import { area, selfX, edgeLengths, plotMetres } from '../src/ui/geom.js';
 import { check, remapRoadEdge, parseCoord } from '../src/ui/views/site.js';
 import { checkItem } from '../src/ui/views/options.js';
@@ -89,13 +89,6 @@ test('i18n: every literal t("key") in the UI source exists', () => {
   }
 });
 
-test('format: search finds sample places by name, case does not matter', () => {
-  const nameOf = (id) => t('res.' + id + '.name');
-  assert.ok(findPlaces('sukhumvit', nameOf).length >= 5);
-  assert.deepEqual(findPlaces('EKKAMAI', nameOf).map((p) => p.id), ['ekk']);
-  assert.deepEqual(findPlaces('zzz', nameOf), []);
-  for (const p of PLACES) assert.ok(`res.${p.id}.name` in en && p.at[0] > 100 && p.at[1] > 13, p.id);
-});
 
 test('format: the starting plot is 60 x 40 m with side 0 on the long south side', () => {
   const plot = plotAt(ORIGIN), m = plotMetres(plot);

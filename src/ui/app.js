@@ -13,6 +13,8 @@ import { fitPlot, edgeAt } from '../scene/map.js';
 import { createDrawing } from '../scene/draw.js';
 import { createLayer3d } from '../scene/layer3d.js';
 import { setBuildingsHidden } from '../scene/hide.js'; // FEAT-16a
+import { installZoneMap } from '../scene/zonemap.js'; // FEAT-24
+import { installBasemapSwitcher } from '../scene/basemap.js'; // FEAT-26
 import { zone, checkZone } from './zone.js';
 import { render as renderIso } from './render/iso3d.js';
 import { render as renderPlan } from './render/plan2d.js';
@@ -53,7 +55,8 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   /* ---------- map: layers, click handling, drawing tools ---------- */
   const layer3d = createLayer3d(map); /** @type {any} */ (window).__layer3d = layer3d; // FEAT-11; the e2e hook, like __app
   let installed = false, /** @type {any[] | null} */ layerKey = null;
-  const install = () => { if (installed || !map.isStyleLoaded()) return; installed = true; installLayers(map); schedule(); };
+  const install = () => { if (installed || !map.isStyleLoaded()) return; installed = true; installLayers(map); installZoneMap(map); schedule(); };
+  { const bm = h('div', { class: 'maplibregl-ctrl bm-ctrl' }); map.addControl({ onAdd: () => bm, onRemove: () => bm.remove() }, 'top-left'); installBasemapSwitcher(map, bm); } // FEAT-26
   map.on('load', install); map.on('styledata', install); install();
   // A style or tile failure is only a message: the plot and the SVG views do not need the map tiles.
   let mapFail = false;

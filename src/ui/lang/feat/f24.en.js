@@ -1,3 +1,42 @@
-// FEAT-24: en texts (per-feature file; see i18n.js).
+// FEAT-24 / 25 / 26: en texts (per-feature file; see i18n.js).
 export default {
+  // FEAT-24 zoning map
+  'zm.title': 'Land-use zones',
+  'zm.show': 'Show zones on the map',
+  'zm.zoomin': 'Zoom in to see the zones.',
+  'zm.busy': 'Loading zones…',
+  'zm.err': 'The city zoning data is not available right now. The map still works. Try again in a moment.',
+  'zm.none': 'No zones in this view.',
+  'zm.sup': 'DINA checks this zone',
+  'zm.src': 'Zones: BMA City Planning Department. The Gazette map is the legal reference.',
+  'zm.use.rural-cons': 'Rural and farmland conservation',
+  'zm.use.rural': 'Rural and farmland',
+  'zm.use.res-low': 'Low-density housing',
+  'zm.use.res-mid': 'Medium-density housing',
+  'zm.use.res-high': 'Very high-density housing',
+  'zm.use.commercial': 'Commercial (shops and offices)',
+  'zm.use.industry': 'Industry',
+  'zm.use.warehouse': 'Warehouses',
+  'zm.use.culture': 'Thai arts and culture conservation',
+  'zm.use.public': 'Government and public services',
+  'zm.use.other': 'Other',
+  // FEAT-26 map style
+  'bm.label': 'Map style',
+  'bm.streets': 'Streets',
+  'bm.satellite': 'Satellite',
+  'bm.hybrid': 'Hybrid',
+  'bm.credit': 'Satellite images: EOX Sentinel-2 cloudless, 10 m per pixel. Close up they look blurry. Free for non-commercial use.',
+  'bm.err': 'The satellite images did not load. Try Streets.',
+  // FEAT-25 search
+  'sr.label': 'Search a zone or an area',
+  'sr.ph': 'A zone like ย.10, or an area like Watthana',
+  'sr.busy': 'Searching…',
+  'sr.finding': 'Finding the zone on the map…',
+  'sr.none': 'Nothing found. Try a zone code such as ย.10, or a district name. You can also click the map.',
+  'sr.err': 'Search is not available right now. You can still click the map.',
+  'sr.count': '{n} results',
+  'sr.count.1': '1 result',
+  'sr.zone': 'Zone',
+  'sr.district': 'District (เขต)',
+  'sr.sub': 'Sub-district (แขวง) in {d}',
 };

@@ -8,6 +8,7 @@ export const OFM_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'; // 
 export const RUNTIME_HOSTS = Object.freeze([
   new URL(OFM_STYLE_URL).host, // style, tiles, glyphs, sprites: loaded by MapLibre for display
   new URL(BMA_ROOT).host,      // BMA GIS: live queries from the user's browser; never bundled (licence unknown)
+  'tiles.maps.eox.at',         // FEAT-26: satellite tiles (EOX Sentinel-2 cloudless, CC BY-NC-SA 4.0); same as SAT_HOST in scene/basemap.js
 ]);
 
 // Shown in the map's attribution control. OpenFreeMap's own credit (OpenFreeMap, OpenMapTiles, OpenStreetMap)

@@ -1,7 +1,7 @@
 # FEAT-14 (deploy): Cloudflare Pages headers. connect-src lists the only runtime hosts (src/config.js RUNTIME_HOSTS).
 # No OpenStreetMap Overpass host: OSM data reaches the app only through OpenFreeMap tiles or offline-baked files.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org https://cpudgiapp.bangkok.go.th; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org https://tiles.maps.eox.at; connect-src 'self' https://tiles.openfreemap.org https://cpudgiapp.bangkok.go.th https://tiles.maps.eox.at; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()

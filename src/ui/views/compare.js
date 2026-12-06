@@ -6,7 +6,6 @@ import { ruleView } from './rules.js';
 import { ruleValue } from '../format.js';
 import { t, has, getLang, locale } from '../i18n.js';
 import { bbox, centroid, edgeLengths } from '../geom.js';
-import { PLACES } from '../format.js';
 import { render as renderIso } from '../render/iso3d.js';
 import { zone } from '../zone.js';
 import { second } from '../../state/store.js';
@@ -82,7 +81,7 @@ export function reportData(c) {
 /** @param {import('../../state/store.js').State} st @param {any} c */
 function report(st, c) {
   const ks = present(c), frag = document.createDocumentFragment(), d = reportData(c);
-  const place = st.pick && PLACES.some((p) => p.id === st.pick) ? t('res.' + st.pick + '.name') : t('res.map.name');
+  const place = t('res.map.name'); // FEAT-25: the sample-place list is gone; a site is always a point picked on the map
   const ring = c.plot.map((/** @type {[number, number]} */ v) => c.toSvg(v));
   frag.append(h('div', { class: 'letterhead' }, h('img', { src: new URL('../assets/dina-logo-print.png', import.meta.url).href, alt: 'DINA ดินา' }), h('p', { class: 'lh-sub' }, t('rep.sub'))),
     h('h2', { id: 'rep-title', tabindex: -1 }, t('rep.title')), h('p', { class: 'banner-in' }, t('app.notice')),
