@@ -7,9 +7,11 @@ import { parking, openSpace } from '../rules/applicable.js';
 import { terraced } from './terraced.js';
 import { tower } from './tower.js';
 import { stack } from './plates.js';
+import { UNIT_M2, NET_RATIO, HOTEL_ROOM_M2 } from './shared.js';
+import { params as P } from '../rules/bkk-2556-y10.js';
 
 /** @typedef {import('../types').Design} Design @typedef {import('../types').MultiPoly} MultiPoly @typedef {import('../types').Envelope} Envelope */
-const NET = 0.75, SIZE = { studio: 28, one: 38, two: 62 }, ROOM = 34, CAR = 30, MAX_LEVELS = 5, TYPES = ['condo', 'office', 'hotel'];
+const NET = NET_RATIO, SIZE = UNIT_M2, ROOM = HOTEL_ROOM_M2, CAR = 30, MAX_LEVELS = 5, TYPES = ['condo', 'office', 'hotel'];
 const MIX = { studio: 20, one: 50, two: 30 };
 const USE = /** @type {const} */ ({ condo: 'residential', office: 'office', hotel: 'hotel' });
 
@@ -20,7 +22,7 @@ const usable = (e) => !!e && Array.isArray(e.slices) && e.slices.length > 0;
  * @param {{ low: Envelope, high: Envelope }} env
  * @param {{ ring: import('../types').Ring, roadEdges?: number[], rowM?: number, type?: string,
  *   intent?: { floors?: number, mix?: {studio:number,one:number,two:number}, parking?: string },
- *   f2f?: number, groundF2f?: number, parapet?: number }} ctx
+ *   f2f?: number, groundF2f?: number, parapet?: number, nearStationM?: number }} ctx
  * @returns {{ designs: Design[], warnings: {code: string, text: string}[] }} */
 export function buildDesigns(env, ctx) {
   /** @type {{code:string,text:string}[]} */ const warnings = [];
@@ -70,9 +72,12 @@ export function buildDesigns(env, ctx) {
     const parapet = typeof c.parapet === 'number' && Number.isFinite(c.parapet) && c.parapet >= 0 ? c.parapet : 1.2;
     if (f2f !== c.f2f || groundF2f !== c.groundF2f || parapet !== c.parapet) warn('BAD_ASSUMPTION', 'A floor height was not valid; the default is used.');
     const A = multiArea([[ring]]);
+    // Plan art 17: a big office or hotel needs a wide road or a station nearby (unknown station distance counts as not near).
+    const near = typeof c.nearStationM === 'number' && c.nearStationM <= P.stationM;
+    const useCap = type !== 'condo' && typeof c.rowM === 'number' && c.rowM < P.useRow && !near;
 
     /** @param {'A'|'B'} key @param {string} name @param {NonNullable<ReturnType<typeof terraced>>} r */
-    const finish = (key, name, r, /** @type {Envelope} */ e, /** @type {boolean} */ fellBack) => {
+    const finish = (key, name, r, /** @type {Envelope} */ e, /** @type {boolean} */ fellBack, /** @type {boolean} */ capped) => {
       const groundA = multiArea(e.slices[0].plate);
       const gfa = r.floors.reduce((s, f) => s + f.area, 0), top = r.floors[r.floors.length - 1].z1;
       const net = NET * r.floors.filter((f) => f.index > 0).reduce((s, f) => s + f.area, 0);
@@ -99,6 +104,7 @@ export function buildDesigns(env, ctx) {
       if (r.fireLane > 0) notes.push({ code: 'FIRE_LANE', text: 'The 6 m fire lane round the building is not counted as planted (pervious) area.' });
       if (basement && perLevel === 0) notes.push({ code: 'NO_BASEMENT', text: 'The plot is too small for a basement car park.' });
       else if (basement && levels === MAX_LEVELS && levels * perLevel < req) notes.push({ code: 'PARKING_SHORT', text: `Five basement levels give ${levels * perLevel} cars. ${req} are needed.` });
+      if (capped) notes.push({ code: 'USE_CAP', text: `On a road narrower than ${P.useRow} m with no station within ${P.stationM} m, ${type === 'office' ? `an office can have at most ${P.officeArea.toLocaleString('en')} m².` : `a hotel can have at most ${P.hotelRooms} rooms.`}` });
       if (fellBack) notes.push({ code: 'HIGH_RISE_DOES_NOT_FIT', text: 'A tall building does not fit here: its 6 m fire lane leaves too little planted space. This design is low-rise (under 23 m).' });
       if (key === 'A' && r.fireLane > 0 && t < 0.5 * groundA) notes.push({ code: 'FIRE_LANE_BINDS', text: 'The 6 m fire lane must stay unplanted, so the building footprint is smaller to keep half the open space planted.' });
       /** @type {Design} */
@@ -113,9 +119,18 @@ export function buildDesigns(env, ctx) {
     };
     /** @param {'A'|'B'} key @param {string} name @param {(e: Envelope, st: ReturnType<typeof stack>) => ReturnType<typeof terraced>} make */
     const build = (key, name, make) => {
-      for (const [i, e] of regimes.entries()) {
-        const r = make(e, stack(e, groundF2f, f2f, parapet));
-        if (r) return designs.push(finish(key, name, r, e, i > 0 && e.regime === 'low' && regimes[0].regime === 'high'));
+      for (const [i, e0] of regimes.entries()) {
+        const st = stack(e0, groundF2f, f2f, parapet);
+        // Use cap: office GFA <= 10,000 m2; hotel rooms <= 80. Floors are trimmed from the top by lowering the floor-area limit.
+        let gm = useCap && type === 'office' ? P.officeArea : Infinity, e = { ...e0, gfaMax: Math.min(e0.gfaMax, gm) };
+        let r = make(e, st);
+        for (let k = 0; useCap && type === 'hotel' && r && k < 6; k++) {
+          const rooms = Math.floor(NET * r.floors.filter((f) => f.index > 0).reduce((t, f) => t + f.area, 0) / ROOM);
+          if (rooms <= P.hotelRooms) break;
+          e = { ...e, gfaMax: r.floors.reduce((t, f) => t + f.area, 0) - Math.ceil(((rooms - P.hotelRooms) * ROOM) / NET) - 1 }; // from the real GFA, not the limit
+          r = make(e, st);
+        }
+        if (r) return designs.push(finish(key, name, r, e0, i > 0 && e0.regime === 'low' && regimes[0].regime === 'high', useCap));
       }
       return warn(`NO_DESIGN_${key}`, key === 'A' ? 'No terraced design fits the open space and planted area rules on this plot.'
         : 'A slender tower of at least 300 m² per floor does not fit this plot with the open space and planted area rules.');
