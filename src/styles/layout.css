@@ -1,2 +1,23 @@
 /* FEAT-29: plan legend lines. Unplaced spaces get a warning colour. */
 .plan-warn{fill:var(--warn, var(--text));font-weight:600}
+.planedit{position:absolute;left:12px;bottom:calc(var(--plan-band,96px) + 8px);z-index:3;max-width:min(560px,calc(100% - 24px));display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.planedit .pe-panel{background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;max-height:45vh;overflow:auto}
+.planedit .pe-row{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end}
+.planedit label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:2px}
+.planedit input,.planedit select{min-height:36px;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border-strong);border-radius:6px;padding:0 6px;max-width:150px}
+.planedit input[type=number]{width:72px}
+.planedit .pe-hint,.planedit .pe-note,.planedit .pe-status{margin:0;font-size:12px;color:var(--muted)}
+.planedit .pe-status:not(:empty){color:var(--text);font-weight:600}
+svg.plan.plan-editing{touch-action:none;cursor:default}
+svg.plan.plan-editing [data-room]{cursor:move}
+svg.plan .plan-h{cursor:pointer}
+svg.plan .plan-ghost{fill:var(--accent-soft);fill-opacity:.4;stroke:var(--accent);stroke-width:.3;stroke-dasharray:1 .8}
+@media (max-width:700px){.planedit{left:8px;right:8px;max-width:none}}
+@media (prefers-reduced-motion:reduce){.planedit *{transition:none}}
+/* lead: on wide screens the edit panel sits beside the plan, so it never covers the rooms being edited */
+@media (min-width:900px){
+  .canvas.is-plan .layer.plan.plan-editing{width:calc(100% - 320px)}
+  .planedit:has(.pe-panel:not([hidden])){left:auto;right:12px;top:var(--plan-top,64px);bottom:calc(var(--plan-band,96px) + 8px);width:296px;max-width:296px;align-items:stretch}
+  .planedit:has(.pe-panel:not([hidden])) .pe-panel{max-height:none;flex:1}
+  .planedit input,.planedit select{max-width:100%}
+}

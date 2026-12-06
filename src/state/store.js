@@ -34,6 +34,8 @@ export const initial = () => ({
   intent: { type: 'condo', floors: 24, mix: { studio: 20, one: 50, two: 30 }, parking: 'basement', priority: 'area', nearStationM: /** @type {number|undefined} */ (undefined) },
   result: /** @type {import('../engine/types').ComputeReply|null} */ (null),
   program: /** @type {import('../engine/p3').Program|null} */ (null), // FEAT-28: null = the typical spaces of the type
+  edits: /** @type {Record<string, Record<string, import('../engine/p3').Edit[]>>} */ ({}), // FEAT-30: room edits per design and floor (session only, not in the URL)
+  planEdit: { on: false, sel: /** @type {string|null} */ (null) },
   facade: /** @type {Partial<Record<'A'|'B'|'C', Partial<import('../engine/p3').Facade>>>} */ ({}), // FEAT-30: looks only, not in the URL
 });
 /** @typedef {ReturnType<typeof initial>} State */

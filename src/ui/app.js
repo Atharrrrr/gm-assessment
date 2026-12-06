@@ -17,7 +17,8 @@ import { installZoneMap } from '../scene/zonemap.js'; // FEAT-24
 import { installBasemapSwitcher } from '../scene/basemap.js'; // FEAT-26
 import { zone, checkZone } from './zone.js';
 import { render as renderIso } from './render/iso3d.js';
-import { render as renderPlan } from './render/plan2d.js';
+import { render as renderPlan, planRows } from './render/plan2d.js';
+import { mountPlanEdit } from './views/planedit.js'; // FEAT-30
 import * as discover from './views/discover.js';
 import * as site from './views/site.js';
 import * as rules from './views/rules.js';
@@ -188,6 +189,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
 
     /* canvas: the real map, then the 3D and plan views drawn over it */
     const svg3 = s('svg', { class: 'layer', role: 'img', tabindex: 0 }), svgPl = s('svg', { class: 'layer plan', role: 'img', preserveAspectRatio: 'xMidYMid meet' });
+    const pedit = mountPlanEdit(S, svgPl); // FEAT-30: edit rooms on the plan
     const viewSeg = h('fieldset', { class: 'vseg' }, h('legend', { class: 'sr' }, t('cv.view')));
     const floorBar = h('fieldset', { class: 'vseg floors' }, h('legend', { class: 'sr' }, t('cv.floor')));
     const tools = h('div', { class: 'tools', role: 'group', 'aria-label': t('cv.tools') });
@@ -195,7 +197,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
       h('button', { type: 'button', class: 'btn sm', onclick: () => S.set({ rot: S.get().rot - 90 }) }, icon('rotl', 16), t('cv.left')), h('button', { type: 'button', class: 'btn sm', onclick: () => S.set({ rot: S.get().rot + 90 }) }, t('cv.right'), icon('rotr', 16)));
     const cap = h('p', { class: 'cap' }), cvHint = h('p', { class: 'cv-hint', role: 'status' });
     const legendUl = h('ul'), legend = h('details', { class: 'legend', open: matchMedia('(min-width:1440px)').matches }, h('summary', {}, t('lg.title')), legendUl);
-    const canvas = h('main', { class: 'canvas', id: 'canvas', tabindex: -1, 'aria-label': t('cv.aria') }, mapEl, svg3, svgPl, viewSeg, cvHint, tools, floorBar, rotBar, legend, cap);
+    const canvas = h('main', { class: 'canvas', id: 'canvas', tabindex: -1, 'aria-label': t('cv.aria') }, mapEl, svg3, svgPl, viewSeg, cvHint, tools, floorBar, pedit.el, rotBar, legend, cap);
     shell.replaceChildren(h('a', { class: 'skip', href: '#canvas' }, t('nav.skip')), h('div', { class: 'banner', role: 'note' }, t('app.notice')), topbar, h('div', { class: 'work' }, panel, canvas));
 
     // 3D: drag or arrow keys turn the view
@@ -272,10 +274,11 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
       /** @type {any} */ let lvl = null;
       if (st.view === '3d') renderIso(svg3, st, c);
       else if (st.view === 'plan' && c) lvl = renderPlan(svgPl, st, c);
+      pedit.sync(st);
       floorBar.hidden = st.view !== 'plan' || !c || !c.opts[st.opt];
       if (c && st.view === 'plan' && c.opts[st.opt]) {
-        const o = c.opts[st.opt], idx = st.floor === null ? Math.max(0, o.rows.findIndex((/** @type {any} */ r) => r.typical)) : Math.min(st.floor, o.rows.length - 1), k = st.opt + '|' + o.rows.map((/** @type {any} */ r) => r.short).join();
-        if (floorBar.dataset.k !== k) { floorBar.dataset.k = k; floorBar.replaceChildren(h('legend', { class: 'sr' }, t('cv.floor')), h('div', {}, o.rows.map((/** @type {any} */ r, /** @type {number} */ i) => h('label', {}, h('input', { type: 'radio', name: 'floor', value: i, onchange: () => S.set({ floor: i }) }), h('span', {}, r.short))))); }
+        const o = c.opts[st.opt], rows = planRows(o.rows, st), idx = st.floor === null ? Math.max(0, rows.findIndex((/** @type {any} */ r) => r.typical)) : Math.min(st.floor, rows.length - 1), k = st.opt + '|' + rows.map((/** @type {any} */ r) => r.short).join(); // FEAT-29: floors with their own spaces get their own button
+        if (floorBar.dataset.k !== k) { floorBar.dataset.k = k; floorBar.replaceChildren(h('legend', { class: 'sr' }, t('cv.floor')), h('div', {}, rows.map((/** @type {any} */ r, /** @type {number} */ i) => h('label', {}, h('input', { type: 'radio', name: 'floor', value: i, onchange: () => S.set({ floor: i }) }), h('span', {}, r.short))))); }
         floorBar.querySelectorAll('input').forEach((inp, i) => { inp.checked = i === idx; });
       }
       const showPlot = !(applied === 'edit' && n === 2), lk = [st.plot, st.roadEdge, st.roadEdge2, st.step, st.site, st.result, c, showPlot];
@@ -299,6 +302,8 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   }
 
   function notify(/** @type {import('../state/store.js').State} */ st) {
+    // FEAT-30: room edits are tied to the plate, so a new plot or road side drops them
+    if ((st.plot !== prev.plot || st.roadEdge !== prev.roadEdge) && Object.keys(/** @type {any} */ (st).edits ?? {}).length) queueMicrotask(() => S.set(/** @type {any} */ ({ edits: {} })));
     if (st.step === prev.step) {
       if (st.plot !== prev.plot && st.plot.length >= 3) { const a = area(plotMetres(st.plot)); announce(t('ann.plot', { a: fmt(a), r: fmt(a / 1600, 2) })); }
       else if ((st.intent !== prev.intent || st.env !== prev.env || st.roadWidth !== prev.roadWidth) && st.step >= 3) announce(t('ann.recalc'));
