@@ -51,7 +51,7 @@ function place(region, T, u, plane) {
 }
 
 /** @param {Envelope} env @param {import('../types').Ring} ring @param {XY} u direction of the long side
- * @param {'condo'|'office'|'hotel'} type @param {number} cap floor limit @param {ReturnType<typeof stack>} st
+ * @param {import('../p3').BuildingTypeId} type @param {number} cap floor limit @param {ReturnType<typeof stack>} st
  * @param {number} [typicalA] most common above-ground plate of design A: B is slimmer (60% of it) @param {number} [osr] zone OSR in % of floor area (default: the ย.10 value)
  * @returns {{ floors: {index:number,z0:number,z1:number,plate:MultiPoly,area:number}[], footprint: MultiPoly, fireLane: number, cover: number } | null} */
 export function tower(env, ring, u, type, cap, st, typicalA, osr) {

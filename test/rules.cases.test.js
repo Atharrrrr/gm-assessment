@@ -204,8 +204,8 @@ describe('FEAT-05 cases: use conditions (plan art 17 (8) hotel, (10) office)', (
     const out = useConditions({ type: 'condo' });
     assert.deepEqual(out.map((o) => [o.ruleId, o.pass]), [['R-USE-RES', 'info']]);
   });
-  it('retail has no row here (no retail type in the app)', () => {
-    assert.deepEqual(useConditions({ type: 'retail', gfa: 20000 }), []);
+  it('retail has a use row (FEAT-27); 20,000 m² on an unknown road fails', () => {
+    assert.deepEqual(useConditions({ type: 'retail', gfa: 20000 }).map((o) => [o.ruleId, o.pass]), [['R-USE-RETAIL', false]]);
   });
   it('unknown size gives an info row', () => {
     assert.equal(useConditions({ type: 'office', gfa: undefined })[0].pass, 'info');

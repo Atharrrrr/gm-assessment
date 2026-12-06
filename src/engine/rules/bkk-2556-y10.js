@@ -1,6 +1,7 @@
 // @ts-check
 // FEAT-05: Bangkok zone ย.10 rule set as data (plan 2556, MR33, BMA ordinance 2544). Source: 03-regulations-and-sources.md.
 /** @typedef {import('../types').RuleRow} RuleRow */
+import { ZONE_DEFS, zoneDef } from './zones.js';
 
 // Numbers only. Each key maps to one rule id in PARAM_RULE.
 export const params = Object.freeze({
@@ -17,20 +18,18 @@ export const params = Object.freeze({
   eiaCondoUnits: 80, eiaCondoGfa: 4000, eiaHeight: 23, eiaGfa: 10000, eiaHotelRooms: 80,
 });
 
-// FEAT-17: zone presets. Only FAR and OSR differ by zone. Plan 2556 art 17; setbacks, MR33 and building law are city-wide.
+// FEAT-17, FEAT-23: zone presets, driven by ZONE_DEFS. Only FAR and OSR differ by zone. Plan 2556 arts 8-33; setbacks, MR33 and building law are city-wide.
 /** @type {Readonly<Record<string, {far: number, osrPctGfa: number}>>} */
-export const ZONES = Object.freeze({
-  'ย.8': Object.freeze({ far: 6, osrPctGfa: 5 }),
-  'ย.9': Object.freeze({ far: 7, osrPctGfa: 4.5 }),
-  'ย.10': Object.freeze({ far: params.far, osrPctGfa: params.osrPctGfa }),
-});
+export const ZONES = Object.freeze(Object.fromEntries(ZONE_DEFS.filter((z) => z.far != null && z.osrPctGfa != null)
+  .map((z) => [z.code, Object.freeze({ far: /** @type {number} */ (z.far), osrPctGfa: /** @type {number} */ (z.osrPctGfa) })])));
 
-/** FAR and OSR for a zone code. A missing code gives ย.10 quietly; an unknown code gives ย.10 and `known: false`.
- * @param {unknown} code @returns {{ code: string, far: number, osrPctGfa: number, known: boolean }} */
+/** FAR and OSR for a zone code (full BMA codes and Thai digits accepted). A missing code gives ย.10 quietly; an unknown
+ * code gives ย.10 and `known: false`. `status` is the zone status; an unsupported zone is `known` but compute() refuses it.
+ * @param {unknown} code @returns {{ code: string, far: number, osrPctGfa: number, known: boolean, status: 'supported'|'preview'|'unsupported' }} */
 export function zoneParams(code) {
-  const hit = typeof code === 'string' && Object.hasOwn(ZONES, code);
-  const k = hit ? /** @type {string} */ (code) : 'ย.10';
-  return { code: k, ...ZONES[k], known: hit || code == null };
+  const d = zoneDef(code), hit = !!d && Object.hasOwn(ZONES, d.code);
+  const k = hit ? /** @type {string} */ (d?.code) : 'ย.10';
+  return { code: k, ...ZONES[k], known: hit || code == null, status: hit ? /** @type {any} */ (d).status : 'supported' };
 }
 
 /** @type {Record<keyof typeof params, string>} */
@@ -109,7 +108,7 @@ export const RULESET = Object.freeze({
     r('R-FAR-HR', 'FAR cap, high-rise or extra-large', '', P.farHr, ': 1 (max, all buildings on the site)', L2, '5', 'V', 'Not binding in ย.10 (9.6 < 10).', U2),
     // use
     r('R-USE-HOTEL', 'Hotel over 80 rooms', '', `Only on ROW ≥ ${P.useRow} m, or within ${P.stationM} m of a mass-transit station`, '', L1, '17 para 2 (8)', 'V', 'Station distance: A-9, Q-8.', U1),
-    r('R-USE-RETAIL', 'Commerce over 5,000 m²', '', 'Up to 10,000 m²: ROW ≥ 12 m or 500 m from a station. Over 10,000 m²: ROW ≥ 16 m or 500 m', '', L1, '17 para 2 (9)', 'V', 'No retail building type in this app.', U1),
+    r('R-USE-RETAIL', 'Commerce over 5,000 m²', '', 'Up to 10,000 m²: ROW ≥ 12 m or 500 m from a station. Over 10,000 m²: ROW ≥ 16 m or 500 m', '', L1, '17 para 2 (9)', 'V', 'Plan counts operating area; the engine uses floor area (A, conservative).', U1),
     r('R-USE-OFFICE', 'Office over 10,000 m²', '', `Only on ROW ≥ ${P.useRow} m, or within ${P.stationM} m of a mass-transit station`, '', L1, '17 para 2 (10)', 'V', '', U1),
     r('R-USE-RES', 'Residential and condominium', '', 'Not in the prohibited list. No plan height limit', '', L1, '17', 'V', '', U1),
     // bonus

@@ -41,7 +41,7 @@ function* pairs(region, u, maxT) {
 }
 
 /** @param {Envelope} env @param {import('../types').Ring} ring @param {XY} u direction of the long side
- * @param {'condo'|'office'|'hotel'} type @param {number} cap floor limit @param {ReturnType<typeof stack>} st
+ * @param {import('../p3').BuildingTypeId} type @param {number} cap floor limit @param {ReturnType<typeof stack>} st
  * @param {number} [osr] zone OSR in % of floor area (default: the ย.10 value)
  * @returns {{ floors: {index:number,z0:number,z1:number,plate:MultiPoly,area:number}[], footprint: MultiPoly, fireLane: number, cover: number } | null} */
 export function twin(env, ring, u, type, cap, st, osr) {

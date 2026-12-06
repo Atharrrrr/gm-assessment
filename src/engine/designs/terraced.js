@@ -47,7 +47,7 @@ function floorsFor(env, st, F, cap, open) {
   return { floors, gfa };
 }
 
-/** @param {Envelope} env @param {import('../types').Ring} ring @param {'condo'|'office'|'hotel'} type @param {number} cap @param {ReturnType<typeof stack>} st
+/** @param {Envelope} env @param {import('../types').Ring} ring @param {import('../p3').BuildingTypeId} type @param {number} cap @param {ReturnType<typeof stack>} st
  * @param {number} [osr] zone OSR in % of floor area (default: the ย.10 value)
  * @returns {{ floors: ReturnType<typeof floorsFor>['floors'], footprint: MultiPoly, fireLane: number, cover: number } | null} */
 export function terraced(env, ring, type, cap, st, osr) {

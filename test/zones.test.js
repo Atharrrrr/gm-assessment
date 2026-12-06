@@ -20,7 +20,7 @@ describe('FEAT-17 zones', () => {
   it('ย.8 gives 6/8 of the ย.10 floor area limit on the same plot', () => {
     const a = run('ย.8'), b = run('ย.10');
     assert.ok(a.ok && b.ok);
-    assert.deepEqual(a.zone, { code: 'ย.8', far: 6, osrPctGfa: 5 });
+    assert.deepEqual(a.zone, { code: 'ย.8', far: 6, osrPctGfa: 5, status: 'supported', useChecked: true });
     const lim = (r) => r.envelopes[1].gfaMax;
     assert.ok(Math.abs(lim(a) / lim(b) - 6 / 8) < 1e-9);
     assert.ok(a.designs[0].gfa < b.designs[0].gfa && a.designs[0].far <= 7.2 + 1e-6);
@@ -38,7 +38,7 @@ describe('FEAT-17 zones', () => {
   });
 
   it('a missing zone gives ย.10 quietly; an unknown zone gives ย.10 and ZONE_DEFAULT', () => {
-    const none = compute({ ...toInputs(initial()), zone: undefined }), bad = run('ย.5');
+    const none = compute({ ...toInputs(initial()), zone: undefined }), bad = run('ย.99');
     assert.equal(none.zone.code, 'ย.10');
     assert.ok(!none.warnings.some((w) => w.code === 'ZONE_DEFAULT'));
     assert.equal(bad.zone.code, 'ย.10');

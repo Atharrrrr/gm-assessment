@@ -5,7 +5,8 @@ import { t, getLang, has } from '../i18n.js';
 import { engineText } from '../checks.js';
 import { ruleValue, isShortValue } from '../format.js';
 import { zone } from '../zone.js';
-import { toInputs, ZONES } from '../../state/store.js';
+import { toInputs, ZONES, PREVIEW_ZONES } from '../../state/store.js';
+import { zoneDef } from '../../engine/rules/zones.js'; // FEAT-23
 import { params as P } from '../../engine/rules/bkk-2556-y10.js';
 import { zoneParts } from './discover.js';
 
@@ -38,8 +39,12 @@ export function mount(el, { store }) {
   const effect = h('div', { class: 'effect' }), callout = h('div', { class: 'note warn', role: 'status' }), zoneBox = h('p', { class: 'hint', role: 'status' });
   // FEAT-17: zone picker. 'auto' follows the city map; the other three are the supported zones.
   const zoneCode = h('span', { class: 'zone-code' }), zoneName = h('b'), zoneFar = h('p', { class: 'hint' });
-  const picks = ['auto', ...ZONES].map((v) => { const inp = h('input', { type: 'radio', name: 'zone', value: v, onchange: () => store.set({ zone: /** @type {any} */ (v) }) });
-    return { v, inp, label: h('label', { class: 'radio' }, inp, h('span', {}, t(v === 'auto' ? 'z.auto' : 'z.opt.' + v.slice(2)))) }; });
+  // FEAT-23: a list scales to every zone. Fully checked zones first, then the partly checked ones.
+  const zName = (/** @type {string} */ code) => { const d = zoneDef(code); return d ? (getLang() === 'th' ? d.nameTh : d.nameEn) : ''; };
+  const opt = (/** @type {string} */ v) => h('option', { value: v }, `${v} – ${zName(v)} (FAR ${zoneDef(v)?.far})`);
+  const pick = /** @type {HTMLSelectElement} */ (h('select', { id: 'zone-pick', onchange: (/** @type {any} */ e) => store.set({ zone: e.target.value }) },
+    h('option', { value: 'auto' }, t('z.auto')), h('optgroup', { label: t('f23.zone.full') }, ZONES.map(opt)), h('optgroup', { label: t('f23.zone.part') }, PREVIEW_ZONES.map(opt))));
+  const previewNote = h('p', { class: 'note warn', role: 'status' }, icon('alert', 16), ' ', t('f23.zone.preview'));
   const hrNote = h('small', { class: 'toggle-note' }, t('r.noeffect')), list = h('div', { class: 'rules' }), rest = h('div', { class: 'rules' });
   const sw = TOGGLES.map((k) => {
     const inp = h('input', { type: 'checkbox', role: 'switch', id: 'tg-' + k, onchange: (/** @type {any} */ e) => store.set({ env: { ...store.get().env, [k]: e.target.checked } }) });
@@ -48,7 +53,7 @@ export function mount(el, { store }) {
   el.append(
     h('div', { class: 'card zone-card' }, h('div', { class: 'row' }, h('span', { class: 'lbl' }, t('r.zone'))),
       h('div', { class: 'zone-line' }, zoneCode, h('div', {}, zoneName, h('p', { class: 'hint' }, t('zone.plan')))), zoneFar, zoneBox,
-      h('fieldset', { class: 'zone-pick' }, h('legend', { class: 'lbl' }, t('z.pick')), ...picks.map((x) => x.label))),
+      h('div', { class: 'field zone-pick' }, h('label', { class: 'lbl', for: 'zone-pick' }, t('z.pick')), pick), previewNote),
     callout,
     h('section', { class: 'card' }, h('h3', { class: 'card-t' }, t('r.try')), h('p', { class: 'hint' }, t('r.try.t')), h('div', { class: 'toggles' }, sw), effect),
     h('h3', { class: 'sub' }, t('r.list')), list, h('details', { class: 'more' }, h('summary', {}, t('r.na')), rest),
@@ -56,8 +61,8 @@ export function mount(el, { store }) {
   let rulesKey = '';
   return (/** @type {import('../../state/store.js').State} */ st, /** @type {any} */ c) => {
     const zc = /** @type {string} */ (/** @type {any} */ (toInputs(st)).zone), zr = c?.zone ?? { code: zc, far: P.far, osrPctGfa: P.osrPctGfa }; // the fallback keeps the old ย.10 values until the engine gives c.zone
-    zoneCode.textContent = zr.code; zoneName.textContent = t('z.d.' + String(zr.code).slice(2)); zoneFar.textContent = t('z.far', { far: fmt(zr.far), osr: fmt(zr.osrPctGfa, Number.isInteger(zr.osrPctGfa) ? 0 : 1) });
-    picks.forEach((x) => { x.inp.checked = x.v === st.zone; x.label.classList.toggle('on', x.v === st.zone); });
+    zoneCode.textContent = zr.code; zoneName.textContent = zName(zr.code); zoneFar.textContent = t('z.far', { far: fmt(zr.far), osr: fmt(zr.osrPctGfa, Number.isInteger(zr.osrPctGfa) ? 0 : 1) });
+    if (document.activeElement !== pick) pick.value = st.zone; previewNote.hidden = c?.zone?.useChecked !== false;
     TOGGLES.forEach((k) => { /** @type {HTMLInputElement} */ (el.querySelector('#tg-' + k)).checked = st.env[k]; });
     callout.hidden = st.roadWidth >= 10; hrNote.hidden = st.roadWidth < 10; // the high-rise rule only bites on a narrow road
     const lowKey = st.roadWidth + getLang();

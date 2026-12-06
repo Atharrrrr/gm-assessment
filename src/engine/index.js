@@ -7,6 +7,7 @@ import { buildDesigns } from './designs/index.js';
 import { checkAll } from './designs/check.js';
 import { applicableRules, bonusPct } from './rules/applicable.js';
 import { RULESET, zoneParams } from './rules/bkk-2556-y10.js';
+import { zoneDef } from './rules/zones.js';
 import { hashInputs } from '../state/hash.js';
 
 const RAI = 1600; // m² in one rai
@@ -57,9 +58,13 @@ export function compute(inputs) {
     const rowM = main ? main.rowM : roads[0]?.rowM ?? NaN; // the widest road
     const lenOf = (/** @type {number[]} */ es) => Math.max(0, ...es.map((i) => siteEdges[i].length));
     const frontageM = lenOf(roadEdges);
-    const zone = zoneParams(inputs.zone);
+    // FEAT-23: a zone the app cannot model gives a clear reason. A preview zone runs with FAR and OSR only.
+    const zd = zoneDef(inputs.zone);
+    if (zd && zd.status === 'unsupported') return { ok: false, error: `Zone ${zd.code} (${zd.nameEn}) is not a housing or commercial zone, so this tool cannot check a building there.`, inputsHash };
+    const zone = zoneParams(inputs.zone), useChecked = zone.status === 'supported';
     const bonus = bonusPct(inputs.bonus ?? {}, v.area, zone.far).pct;
     /** @type {{code: string, text: string}[]} */ const extra = [];
+    if (!useChecked) extra.push({ code: 'ZONE_PREVIEW', text: `Rules for zone ${zone.code} are only partly checked: floor area and open space are checked, the use rules are not.` });
     if (!zone.known) extra.push({ code: 'ZONE_DEFAULT', text: 'This zone is not supported yet; zone ย.10 is used.' });
     if (roadEdges.some((i) => !roads.some((r) => r.id === edges[siteEdges[i].src]?.roadId))) extra.push({ code: 'ROAD_UNKNOWN', text: 'A road side has no road width; the first road is used.' });
     if (usedRoads.length > 1) extra.push({ code: 'CORNER_PLOT', text: 'Corner plot: each road side uses its own width; the stricter road height limit applies.' });
@@ -70,7 +75,7 @@ export function compute(inputs) {
     // The display toggles are not passed on: designs must stay valid when a layer is hidden.
     const env = buildEnvelopes({ ...base, continuous: road?.continuousToWideRoad === true, bonusPct: bonus });
     lap('envelope');
-    const ctx = { ...base, type: inputs.buildingType, nearStationM: intent.nearStationM,
+    const ctx = { ...base, zone: zone.code, type: inputs.buildingType, nearStationM: intent.nearStationM,
       intent: { floors: intent.targetFloors, mix: intent.unitMix, parking: 'basement' } };
     const built = buildDesigns(env, ctx);
     lap('designs');
@@ -83,7 +88,7 @@ export function compute(inputs) {
     // rowM and buildingType are extra Result fields (the adapter reads them); types.d.ts is the lead's to update.
     // rowM is 0 (not NaN) in the reply when the road width is missing or not a number: the reply must hold finite numbers only.
     return /** @type {any} */ ({ ok: true, inputsHash, rowM: Number.isFinite(rowM) ? rowM : 0, buildingType: inputs.buildingType, ruleSetVersion: `${RULESET.id}@${RULESET.version}`,
-      zone: { code: zone.code, far: zone.far, osrPctGfa: zone.osrPctGfa },
+      zone: { code: zone.code, far: zone.far, osrPctGfa: zone.osrPctGfa, status: zone.status, useChecked },
       site: { origin: v.origin, ring: v.ring, area: v.area, areaRai: v.area / RAI, perimeter: siteEdges.reduce((s, e) => s + e.length, 0),
         edges: siteEdges, roadEdges, frontageM,
         roads: usedRoads.map((r) => ({ id: r.id, rowM: Number.isFinite(r.rowM) ? r.rowM : 0, edges: r.edges, frontageM: lenOf(r.edges) })) },

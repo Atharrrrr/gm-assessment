@@ -29,7 +29,7 @@ import { t } from '../ui/i18n.js';
 /** @typedef {import('../engine/types').Result & { rowM: number, buildingType: string }} FullResult */
 const COLOR = { A: 'var(--scene-design-a)', B: 'var(--scene-design-b)', C: 'var(--scene-design-c)' };
 const SHAPE = { A: 'Terraced', B: 'Slender', C: 'Twin towers' };
-const UNIT_LABEL = { condo: 'Homes', office: 'Suites', hotel: 'Rooms' };
+const UNIT_LABEL = { condo: 'Homes', office: 'Suites', hotel: 'Rooms', retail: 'Shops', mixed: 'Homes' };
 const OFFICE_UNIT_M2 = 120;
 const NET = 0.75; // shortcut: the engine uses NET_RATIO 0.75; wire netToGross through when the UI exposes it.
 

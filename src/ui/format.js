@@ -1,5 +1,6 @@
 // @ts-check
 // FEAT-01 / FEAT-04 (FEAT-25 removed the sample places): small pure helpers for the views (no DOM), so tests can run them.
+import { zoneDef } from '../engine/rules/zones.js';
 import { makeProjection } from '../engine/geo/project.js';
 
 /** A 60 m x 40 m starting plot centred on a point, long side to the south (side 0 is the road side). @param {import('../engine/types').LngLat} at */
@@ -24,7 +25,7 @@ export function zoneFacts(r) {
 }
 
 /** The supported zone (ย.8, ย.9 or ย.10) of a BMA zone code such as 'ย.9-19', or '' for any other zone. @param {string} code */
-export const supportedZone = (code) => /^ย\.?(8|9|10)(?!\d)/.exec(String(code).replace(/\s/g, ''))?.[0].replace(/^ย\.?/, 'ย.') ?? '';
+export const supportedZone = (code) => { const d = zoneDef(code); return d?.status === 'supported' ? d.code : ''; }; // FEAT-23: from the zone table
 
 /** True when the floors above the ground floor have more than one plate size (more than 1 m² apart): the building steps back as it rises.
  * @param {{ short: string, per: number }[]} rows */

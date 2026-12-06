@@ -44,7 +44,8 @@ describe('FEAT-16b / FEAT-17 state', () => {
     assert.ok(!toHash(initial()).includes('r2=') && !toHash(initial()).includes('z='));
     const p = toHash(initial()).replace(/&r=0/, '&r=0');
     for (const bad of ['&r2=0', '&r2=9', '&r2=x', '&r2=-1']) assert.equal(fromHash(p + bad).roadEdge2, undefined, bad);
-    assert.equal(fromHash(p + '&w2=-4&z=ย.7').roadWidth2, undefined); assert.equal(fromHash(p + '&z=ย.7').zone, undefined);
+    assert.equal(fromHash(p + '&w2=-4&z=ย.99').roadWidth2, undefined); assert.equal(fromHash(p + '&z=ย.99').zone, undefined); assert.equal(fromHash(p + '&z=ย.7').zone, 'ย.7'); // FEAT-23: ย.7 is a preview zone now
+    assert.equal(fromHash(p + '&z=อ.1').zone, undefined); // an unsupported zone is never picked from a link
     assert.equal(fromHash('#opt=C').opt, 'C');
   });
   it('toInputs builds two roads and the zone', () => {

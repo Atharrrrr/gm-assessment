@@ -14,7 +14,7 @@ const fin = (/** @type {unknown} */ v) => (typeof v === 'number' && Number.isFin
 
 /**
  * @param {Design} design @param {{ low?: Envelope, high?: Envelope }} env
- * @param {{ ring?: import('../types').Ring, roadEdges?: number[], rowM?: number, osrPctGfa?: number, type?: string, nearStationM?: number, parapet?: number, intent?: { mix?: { studio: number, one: number, two: number } } }} ctx
+ * @param {{ ring?: import('../types').Ring, roadEdges?: number[], rowM?: number, osrPctGfa?: number, type?: string, nearStationM?: number, zone?: string, parapet?: number, intent?: { mix?: { studio: number, one: number, two: number } } }} ctx
  * @returns {Check[]}
  */
 export function checkDesign(design, env, ctx) {
@@ -27,7 +27,7 @@ export function checkDesign(design, env, ctx) {
     if (!design || !Array.isArray(design.floors)) { info('R-CHECK', 'There is no design to check.'); return out; }
     const e = env && env[design.regime], c = ctx || {}, ring = c.ring;
     const goodRing = Array.isArray(ring) && ring.length >= 3, plot = /** @type {import('../types').MultiPoly} */ (goodRing ? [[ring]] : []);
-    const A = multiArea(plot), type = /** @type {'condo'|'office'|'hotel'|undefined} */ (['condo', 'office', 'hotel'].includes(/** @type {string} */ (c.type)) ? c.type : undefined);
+    const A = multiArea(plot), type = /** @type {import('../p3').BuildingTypeId|undefined} */ (['condo', 'office', 'hotel', 'retail', 'mixed'].includes(/** @type {string} */ (c.type)) ? c.type : undefined);
     const osrPct = typeof c.osrPctGfa === 'number' && Number.isFinite(c.osrPctGfa) && c.osrPctGfa > 0 ? c.osrPctGfa : P.osrPctGfa; // zone OSR (FEAT-17)
     const above = design.floors.filter((f) => f && f.index >= 0 && f.inFar !== false && Array.isArray(f.plate));
     const areas = above.map((f) => multiArea(f.plate)), gfa = Math.round(areas.reduce((s, a) => s + a, 0) * 1e6) / 1e6; // rounded: float noise must not tip a ceil() in the parking rule
@@ -126,14 +126,21 @@ export function checkDesign(design, env, ctx) {
     // Units and rooms are re-derived from the floors, not read from design.mix or design.rooms.
     const net = NET_RATIO * above.reduce((t, f, k) => t + (f.index >= 1 && (f.use === 'residential' || f.use === 'hotel') ? areas[k] : 0), 0);
     const m = /** @type {any} */ (c).intent?.mix, mix = m && ['studio', 'one', 'two'].every((k) => Number.isFinite(m[k]) && m[k] >= 0) && Math.abs(m.studio + m.one + m.two - 100) < 0.01 ? m : { studio: 20, one: 50, two: 30 };
-    const units = type === 'condo' ? /** @type {const} */ (['studio', 'one', 'two']).map((k) => ({ count: Math.floor((net * mix[k] / 100) / UNIT_M2[k]), areaM2: UNIT_M2[k] })) : [];
+    const units = type === 'condo' || type === 'mixed' ? /** @type {const} */ (['studio', 'one', 'two']).map((k) => ({ count: Math.floor((net * mix[k] / 100) / UNIT_M2[k]), areaM2: UNIT_M2[k] })) : [];
     const rooms = type === 'hotel' ? Math.floor(net / HOTEL_ROOM_M2) : undefined;
     if (type) {
-      const size = type === 'hotel' ? rooms : gfa, lim = type === 'hotel' ? P.hotelRooms : P.officeArea;
-      for (const u of useConditions({ type, gfa, rooms, rowM: c.rowM, nearStationM: c.nearStationM }))
-        add(u.ruleId, u.text, type === 'condo' ? 0 : fin(size), type === 'condo' ? 0 : lim, type === 'hotel' ? 'rooms' : type === 'office' ? 'm²' : '', '<=', u.pass);
-      const top = height, req = parking({ type, gfa, heightM: top, rooms, units }).required;
-      add(`R-PARK-${type.toUpperCase()}`, 'Enough car parking spaces', fin(design.parkingProvided), req, 'cars', '>=', fin(design.parkingProvided) >= req);
+      // Retail podium (mixed: the ground floor, A) is measured from the floors with use 'retail'.
+      const retailM2 = above.reduce((t, f, k) => t + (f.use === 'retail' ? areas[k] : 0), 0);
+      for (const u of useConditions({ type, zone: c.zone, gfa, rooms, rowM: c.rowM, nearStationM: c.nearStationM, retailM2: type === 'mixed' ? retailM2 : undefined })) {
+        const gate = u.pass === 'info' && !u.unchecked ? 0 : fin(u.size);
+        add(u.ruleId, u.text, gate, fin(u.limit), u.unit === 'rooms' ? 'rooms' : u.unit || '', '<=', u.pass); // unchecked rows stay 'info', never a pass
+      }
+      const top = height, pk = parking({ type, gfa, heightM: top, rooms, units }), req = pk.required;
+      if (pk.checked === false) info(`R-PARK-${type.toUpperCase()}`, pk.basis);
+      else {
+        if (type === 'mixed') info('R-PARK-RETAIL', 'Parking for the shop part is not checked (the shop parking class is not known).');
+        add(type === 'mixed' ? 'R-PARK-CONDO' : `R-PARK-${type.toUpperCase()}`, 'Enough car parking spaces', fin(design.parkingProvided), req, 'cars', '>=', fin(design.parkingProvided) >= req);
+      }
       for (const f of eiaFlags({ type, units, gfa, heightM: top, rooms })) add('R-EIA', f.text, 0, 0, '', '>=', 'info');
     } else info('R-USE', 'The use and parking rules could not be checked because the building type is missing.');
 

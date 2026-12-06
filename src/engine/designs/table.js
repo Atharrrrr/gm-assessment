@@ -4,7 +4,7 @@
 /** @typedef {{ label: string, short: string, from: number, to: number, count: number, z0: number, z1: number,
  *   areaEach: number, total: number, use: string, inFar: boolean }} TableRow */
 
-const USE = { residential: 'homes', office: 'offices', hotel: 'hotel rooms', parking: 'car park', lobby: 'lobby', basement: 'car park' };
+const USE = { residential: 'homes', office: 'offices', hotel: 'hotel rooms', retail: 'shops', parking: 'car park', lobby: 'lobby', basement: 'car park' };
 const SAME = 0.5; // m²: floors this close in area share a row
 
 /**

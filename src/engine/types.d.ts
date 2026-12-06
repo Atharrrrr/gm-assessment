@@ -13,8 +13,8 @@ export interface Inputs {                                 // the whole user stat
   plot: LngLat[];                                  // drawn outline
   edges: EdgeInput[];                              // same length as plot
   roads: RoadInput[];
-  zone: 'ย.8' | 'ย.9' | 'ย.10';                    // FEAT-17: zone preset; missing or unknown gives ย.10
-  buildingType: 'condo' | 'office' | 'hotel';
+  zone: string;                                    // FEAT-17/23: plan zone code ('ย.10', 'พ.3', full BMA codes ok); missing gives ย.10
+  buildingType: import('./p3').BuildingTypeId;
   bonus: { lowIncomeM2?: number; retentionM3?: number; greenLevel?: 0 | 1 | 2 | 3 | 4 };
   intent: { targetFloors?: number; unitMix?: Record<'studio' | 'one' | 'two', number>;
             parking: 'basement' | 'podium'; nearStationM?: number };
@@ -47,7 +47,7 @@ export interface Envelope { regime: 'low' | 'high'; allowed: boolean; reason?: s
                      warnings: { code: string; text: string }[] }
 
 export interface Floor { index: number; z0: number; z1: number; plate: MultiPoly; area: number;
-                  use: 'residential' | 'office' | 'hotel' | 'parking' | 'lobby' | 'basement'; inFar: boolean }
+                  use: 'residential' | 'office' | 'hotel' | 'retail' | 'parking' | 'lobby' | 'basement'; inFar: boolean }
 export interface Design { key: 'A' | 'B' | 'C'; name: string; regime: 'low' | 'high'; floors: Floor[];
                    gfa: number; far: number; heightRoofDeck: number; heightTop: number;
                    groundCover: number; openSpace: number; pervious: number;
@@ -66,7 +66,7 @@ export interface PlanLayout { floorIndex: number; rooms: { kind: 'unit' | 'corri
 export interface Result {
   ok: true; inputsHash: string; ruleSetVersion: string;
   rowM: number; buildingType: Inputs['buildingType'];   // FEAT-10: the adapter reads these, not the current UI state
-  zone: { code: Inputs['zone']; far: number; osrPctGfa: number };   // FEAT-17
+  zone: { code: string; far: number; osrPctGfa: number; status: 'supported' | 'preview'; useChecked: boolean };   // FEAT-17/23: preview = use rules not checked
   site: { origin: LngLat; ring: Ring; area: number; areaRai: number; perimeter: number;
           edges: { length: number; kind: string; src: number }[]; roadEdges: number[]; frontageM: number;
           roads: { id: string; rowM: number; edges: number[]; frontageM: number }[] };   // FEAT-16b: widest road first

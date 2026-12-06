@@ -3,15 +3,18 @@
 // undo/redo and subscribe API), with no window globals. The plot is LngLat[]; the engine result sits in `result`.
 import { makeProjection } from '../engine/geo/project.js';
 import { zone, onZone } from '../ui/zone.js';
-import { supportedZone } from '../ui/format.js';
+import { zoneDef, ZONE_DEFS } from '../engine/rules/zones.js'; // FEAT-23
+import { encode, decode } from '../engine/program/program.js'; // FEAT-28
 
 // Same point as DEMO_CENTRE in scene/map.js. That file loads MapLibre, which tests cannot import.
 const DEMO_CENTRE = /** @type {import('../engine/types').LngLat} */ ([100.5851, 13.7197]);
 export const VIEWS = ['map', '3d', 'plan'];
 const MAX_UNDO = 100;
-const TYPES = ['condo', 'office', 'hotel'];
+const TYPES = ['condo', 'office', 'hotel', 'retail', 'mixed']; // FEAT-27
 export const OPTS = ['A', 'B', 'C'];
-export const ZONES = ['ย.8', 'ย.9', 'ย.10'];
+/** FEAT-23: zones the picker offers: every rule checked first, then the zones with floor area and open space only. */
+export const ZONES = ZONE_DEFS.filter((z) => z.status === 'supported').map((z) => z.code);
+export const PREVIEW_ZONES = ZONE_DEFS.filter((z) => z.status === 'preview').map((z) => z.code);
 
 /** Demo plot: 60 m x 40 m (2,400 m²). Edge 0 is the long side on the road (south). */
 export function demoPlot() {
@@ -25,11 +28,12 @@ export const initial = () => ({
   plot: demoPlot(), roadEdge: 0, roadConfirmed: false,
   roadWidth: 30, roadWidthEdited: false,
   roadEdge2: -1, roadWidth2: 12, roadWidth2Edited: false, // FEAT-16b: second road side of a corner plot (-1 = none)
-  zone: /** @type {'auto'|'ย.8'|'ย.9'|'ย.10'} */ ('auto'), bmaZone: '', // FEAT-17: the picker, and the supported zone found on the city map
+  zone: /** @type {string} */ ('auto'), bmaZone: '', // FEAT-17: the picker, and the supported zone found on the city map
   tool: /** @type {''|'draw'|'edit'} */ (''), draft: /** @type {any[]} */ ([]), plotError: '', undoN: 0, redoN: 0,
   env: { setbacks: true, roadPlane: true, highrise: true, far: true }, // display toggles only
   intent: { type: 'condo', floors: 24, mix: { studio: 20, one: 50, two: 30 }, parking: 'basement', priority: 'area', nearStationM: /** @type {number|undefined} */ (undefined) },
   result: /** @type {import('../engine/types').ComputeReply|null} */ (null),
+  program: /** @type {import('../engine/p3').Program|null} */ (null), // FEAT-28: null = the typical spaces of the type
   facade: /** @type {Partial<Record<'A'|'B'|'C', Partial<import('../engine/p3').Facade>>>} */ ({}), // FEAT-30: looks only, not in the URL
 });
 /** @typedef {ReturnType<typeof initial>} State */
@@ -81,7 +85,9 @@ export function fromHash(hash, intent = initial().intent) {
   const w2 = p.get('w2');
   if (w2 !== null && w2 !== '' && +w2 > 0 && +w2 <= 200) { o.roadWidth2 = +w2; o.roadWidth2Edited = true; }
   const z = p.get('z');
-  if (z && ZONES.includes(z)) o.zone = /** @type {any} */ (z);
+  if (z && (ZONES.includes(z) || PREVIEW_ZONES.includes(z))) o.zone = z;
+  const pg = p.get('pg');
+  if (pg) o.program = decode(pg);
   const t = p.get('t');
   if (t && TYPES.includes(t)) o.intent = { ...intent, type: t };
   return o;
@@ -97,6 +103,7 @@ export function toHash(s) {
   if (second(s) >= 0) { p.set('r2', String(s.roadEdge2)); if (s.roadWidth2Edited) p.set('w2', String(s.roadWidth2)); }
   if (s.zone !== 'auto') p.set('z', s.zone);
   p.set('t', s.intent.type);
+  if (s.program) p.set('pg', encode(s.program));
   return '#' + p.toString().replace(/%2C/g, ',').replace(/%3B/g, ';');
 }
 
@@ -144,7 +151,7 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
     reset() { past = []; future = []; state = initial(); pending = toHash(state); flush(); subs.forEach((f) => f(state, { reset: true })); },
   };
   // The city map answer (FEAT-17): 'auto' uses it. A busy check keeps the last answer, so the result does not flicker.
-  onZone(() => { if (zone.status !== 'busy') set({ bmaZone: zone.status === 'ok' ? supportedZone(zone.code) : '' }); });
+  onZone(() => { if (zone.status !== 'busy') set({ bmaZone: zone.status === 'ok' ? zoneDef(zone.code)?.code ?? '' : '' }); });
   const h0 = fromHash(loc?.hash ?? '');
   state = { ...state, ...h0, site: (h0.step || 1) > 1, maxStep: h0.step || 1 };
   win?.addEventListener?.('hashchange', () => {
@@ -152,6 +159,7 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
     const o = fromHash(loc?.hash ?? '', state.intent), same = o.plot && o.plot.length === state.plot.length
       && o.plot.every((q, i) => Math.abs(q[0] - state.plot[i][0]) < 1e-6 && Math.abs(q[1] - state.plot[i][1]) < 1e-6);
     if (same) delete o.plot;
+    if (o.program && state.program && encode(o.program) === encode(state.program)) delete o.program;
     if (o.intent && o.intent.type === state.intent.type) delete o.intent; // keep the same object: no false "recalculated"
     // A full link (with p) without r2 or z means no second road and the auto zone.
     set(/[#&]p=/.test(loc?.hash ?? '') ? { roadEdge2: -1, zone: 'auto', ...o } : o);
