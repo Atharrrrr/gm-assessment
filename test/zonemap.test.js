@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { zoneColour, useKey, mapTile } from '../src/data/search.js';
 import { cellsFor, labelPoint } from '../src/scene/zonemap.js';
-import { toMode, hiddenBy, PROVIDERS } from '../src/scene/basemap.js';
+import { toMode, hiddenBy, PROVIDERS, firstProvider, esriCredit } from '../src/scene/basemap.js';
 import en from '../src/ui/lang/feat/f24.en.js';
 import th from '../src/ui/lang/feat/f24.th.js';
 
@@ -64,8 +64,11 @@ describe('FEAT-26 basemap', () => {
     assert.deepEqual(hiddenBy('hybrid', ls), ['bg', 'water']);
     assert.deepEqual(hiddenBy('satellite', ls), ['bg', 'water', 'road', 'label']);
   });
-  test('provider: EOX enabled with attribution, and the only provider', () => {
+  test('providers: EOX always on as the fallback; Esri only with a key, and its credit says Powered by Esri', () => {
     assert.ok(PROVIDERS.eox.enabled && /EOX IT Services GmbH/.test(PROVIDERS.eox.attribution) && /Copernicus/.test(PROVIDERS.eox.attribution));
-    assert.deepEqual(Object.keys(PROVIDERS), ['eox']);
+    assert.deepEqual(Object.keys(PROVIDERS), ['esri', 'eox']);
+    assert.equal(PROVIDERS.esri.enabled, false, 'no key in tests'); assert.equal(firstProvider(), 'eox');
+    assert.match(esriCredit({ copyrightText: 'Source: Esri, Maxar <b>x</b>' }), /^Powered by .*Esri.* \| Source: Esri, Maxar bx\/b$/);
+    assert.match(esriCredit({}), /\| Esri World Imagery$/);
   });
 });
