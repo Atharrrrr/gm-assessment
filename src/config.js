@@ -17,4 +17,6 @@ export const ATTRIBUTION = Object.freeze({
   osm: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>',
   ofm: '<a href="https://openfreemap.org">OpenFreeMap</a>',
   bma: BMA_ATTRIBUTION,
+  // FEAT-26: the exact credit EOX requires for the 2025 layer (cloudless.eox.at/license-non-commercial, read 06 Dec 2026). A link only, never fetched.
+  eox: 'EOxCloudless <a href="https://cloudless.eox.at">https://cloudless.eox.at</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)',
 });

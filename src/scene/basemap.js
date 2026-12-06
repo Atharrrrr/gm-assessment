@@ -1,16 +1,18 @@
 // @ts-check
 // FEAT-26: map style switcher: Streets (OpenFreeMap), Satellite and Hybrid (satellite raster under the road and label layers).
 // The raster goes under the vector layers inside the same style, so the plot, envelope, zoning and 3D layers stay on top.
-// Provider: EOX Sentinel-2 cloudless, no key, CC BY-NC-SA 4.0 (non-commercial). See knowledge/research-maps.md.
+// Provider: EOxCloudless 2025, no key, no account, CC BY-NC-SA 4.0 (non-commercial use only). See knowledge/research-maps.md.
 import { h } from '../ui/dom.js';
 import { t } from '../ui/i18n.js';
+import { ATTRIBUTION } from '../config.js';
 
 export const SAT_HOST = 'tiles.maps.eox.at';
 /** Providers as config. The attribution has no link, so the UI source names only hosts the app calls. */
 export const PROVIDERS = Object.freeze({
   eox: { enabled: true, tiles: `https://${SAT_HOST}/wmts/1.0.0/s2cloudless-2025_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg`, maxzoom: 14,
-    attribution: 'EOxCloudless 2025 (cloudless.eox.at) by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)' },
-  // shortcut: one provider at 10 m per pixel; a sharper source (Esri World Imagery or a keyed provider) needs a terms check and user approval (P21), see knowledge/research-maps.md.
+    attribution: ATTRIBUTION.eox },
+  // P21 (user, 06 Dec): free and no account. No keyless source is sharper and properly licensed, so EOX stays (10 m per pixel, non-commercial only).
+  // shortcut: commercial use needs an EOX licence or another provider; change this entry then.
 });
 const ACTIVE = /** @type {keyof typeof PROVIDERS} */ ('eox');
 export const MODES = /** @type {const} */ (['streets', 'satellite', 'hybrid']);
