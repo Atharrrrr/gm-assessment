@@ -2,7 +2,7 @@
 // FEAT-04 (display toggles) / FEAT-05 (rules): step 3. Show the rules before any result. Each switch changes the envelope in 3D.
 import { h, icon, chip, tagChip, fmt } from '../dom.js';
 import { t, getLang, has } from '../i18n.js';
-import { engineText } from '../checks.js';
+import { engineText, useRuleText } from '../checks.js';
 import { ruleValue, isShortValue } from '../format.js';
 import { zone } from '../zone.js';
 import { toInputs, ZONES, PREVIEW_ZONES } from '../../state/store.js';
@@ -13,7 +13,10 @@ import { zoneParts } from './discover.js';
 const TOGGLES = /** @type {const} */ (['setbacks', 'roadPlane', 'highrise', 'far']);
 
 /** Thai text of one rule field when it exists, else the engine text. @param {import('../../engine/types').RuleRow} r @param {'n'|'v'|'u'|'note'|'a'} f @param {string} en */
-const field = (r, f, en) => (getLang() === 'th' && has(`rule.${r.id}.${f}`) ? t(`rule.${r.id}.${f}`, { ...P, gfaXl: fmt(P.gfaXl) }) : en);
+let curZone = 'ย.10'; // FEAT-23: the curated Thai use-rule texts describe ย.10 only; other zones use the engine text, translated
+const field = (r, f, en) => (getLang() !== 'th' ? en
+  : /^R-USE-/.test(r.id) && curZone !== 'ย.10' && (f === 'v' || f === 'note') ? useRuleText(en)
+    : has(`rule.${r.id}.${f}`) ? t(`rule.${r.id}.${f}`, { ...P, gfaXl: fmt(P.gfaXl) }) : en);
 
 /** @param {import('../../engine/types').RuleRow} r */
 export function ruleView(r) {
@@ -75,7 +78,7 @@ export function mount(el, { store }) {
         c.env.cap == null ? h('p', { class: 'hint' }, t('iso.env.note')) : '', c.env.farZ != null ? h('p', { class: 'hint' }, t('r.far.t', { h: fmt(c.env.farZ) })) : '']) : [t('r.nodraw')]));
     const k = (c ? c.ruleSetVersion + c.rules.map((/** @type {any} */ r) => r.id + (r.applies ? 1 : 0)).join() + (c.zone?.code ?? '') : '') + getLang(); // the rule list changes with the plot, the zone, the language and the rule set
     if (c && k !== rulesKey) {
-      rulesKey = k;
+      rulesKey = k; curZone = c.zone?.code ?? 'ย.10';
       list.replaceChildren(...c.rules.filter((/** @type {any} */ r) => r.applies).map(ruleCard));
       rest.replaceChildren(...c.rules.filter((/** @type {any} */ r) => !r.applies).map(ruleCard));
     }

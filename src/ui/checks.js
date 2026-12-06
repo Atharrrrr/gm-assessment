@@ -1,12 +1,16 @@
 // @ts-check
 // FEAT-12: show the engine's rule-check labels in the chosen language. The engine text is English and stays the key:
 // each known sentence is matched by a pattern, and its numbers go into a translated sentence (ck.* keys). Unknown text shows as is.
-import { t, has } from './i18n.js';
+import { t, has, getLang } from './i18n.js';
 import { fmt } from './dom.js';
+import { zoneDef } from '../engine/rules/zones.js'; // FEAT-23
 
 const N = '([\\d.,]+)';
-const who = (/** @type {string} */ w) => t('ck.who.' + w.replace(/^An? /, ''));
-const what = (/** @type {string} */ s) => { const m = /^([\d.,]+) rooms$/.exec(s); return m ? t('ck.what.hotel', { n: m[1] }) : t('ck.what.office', { n: s.replace(/ m² of floor area$/, '') }); };
+// FEAT-27: the use word of the engine ("A hotel", "a shop or commerce building") -> key part. The engine writes the same words for every building type.
+const WHO = /** @type {Record<string, string>} */ ({ hotel: 'hotel', office: 'office', 'residential building': 'res', 'shop or commerce building': 'retail' });
+const WHO_RE = '(?:hotel|office|residential building|shop or commerce building)';
+const who = (/** @type {string} */ w) => t('ck.who.' + WHO[w.replace(/^an? /i, '')]);
+const what = (/** @type {string} */ s) => { const m = /^([\d.,]+) rooms$/.exec(s); return m ? t('ck.what.hotel', { n: m[1] }) : t('ck.what.office', { n: s.replace(/ m²( of floor area)?$/, '') }); };
 
 /** Exact sentences: pattern text (from the engine) -> key. @type {[string, string][]} */
 const FIXED = [
@@ -24,7 +28,9 @@ const FIXED = [
   ['At least half of the open space is planted (soft ground, not fire lane)', 'ck.perv'], ['No fire-engine lane is needed for a low-rise building.', 'ck.lane.none'],
   ['A condominium is allowed in this zone. The plan sets no height limit.', 'ck.use.res'],
   ['The use and parking rules could not be checked because the building type is missing.', 'ck.use.missing'],
-  ['Enough car parking spaces', 'ck.park'], ['Airport height limits do not apply to inner sites more than 15 km from both airports.', 'ck.eia.air'],
+  ['Enough car parking spaces', 'ck.park'],
+  ['Parking for the shop part is not checked (the shop parking class is not known).', 'ck.park.shop'],
+  ['Not checked: the shop parking class (art 84 (5), (16) or (18)) is not known, so no rate is applied.', 'ck.park.retail'], ['Airport height limits do not apply to inner sites more than 15 km from both airports.', 'ck.eia.air'],
   ['Floor areas add up to the stated total', 'ck.fa1'], ['Floor table adds up to the stated total', 'ck.fa2'],
   ['There is no design to check.', 'ck.nodesign'], ['The checks could not be completed.', 'ck.fail'],
 ];
@@ -44,11 +50,17 @@ export function checkLabel(c) {
   for (const [re, key, names] of PATTERNS) { const m = re.exec(s); if (m) return t(key, Object.fromEntries(names.map((n, i) => [n, m[i + 1]]))); }
   const eia = /^(An EIA is likely required|No EIA trigger found) \((.+)\)\. Check with an expert\.$/.exec(s);
   if (eia) return t(eia[1].startsWith('An') ? 'ck.eia.yes' : 'ck.eia.no', { why: eiaWhy(eia[2]) });
-  let m = /^Size is unknown\. (An? (?:hotel|office)) above (.+?) needs a road (\d+) m wide or a station within (\d+) m\.$/.exec(s);
+  let m = new RegExp(`^Size is unknown\\. (An? ${WHO_RE}) above (.+?) needs a road (\\d+) m wide or a station within (\\d+) m\\.$`).exec(s);
   if (m) return t('ck.use.unk', { who: who(m[1]), what: what(m[2]), r: m[3], s: m[4] });
-  m = /^No extra road condition\. The (hotel|office) is not above (.+)\.$/.exec(s);
+  m = /^No extra road condition\. The (hotel|office|building) is not above (.+)\.$/.exec(s);
   if (m) return t('ck.use.free', { the: t('ck.the.' + m[1]), what: what(m[2]) });
-  m = /^(An? (?:hotel|office)) above (.+?) needs a road at least (\d+) m wide or a station within (\d+) m\. Road: (unknown|[\d.]+ m)( \(ok\))?\. (?:Station: ([\d.]+) m( \(ok\))?\.|Station distance is unknown, so it is treated as not near\.)$/.exec(s);
+  m = new RegExp(`^Not checked: the use rules for this zone are not read yet, so (an? ${WHO_RE}) is not tested against them\\.$`).exec(s);
+  if (m) return t('ck.use.nochk', { who: who(m[1]) });
+  m = new RegExp(`^(An? ${WHO_RE}) has no size limit at plan level in this zone\\.$`).exec(s);
+  if (m) return t('ck.use.nolimit', { who: who(m[1]) });
+  m = new RegExp(`^(An? ${WHO_RE}) above (.+?) is not allowed in this zone\\.\\s*$`).exec(s);
+  if (m) return t('ck.use.ban', { who: who(m[1]), what: what(m[2]) });
+  m = new RegExp(`^(An? ${WHO_RE}) above (.+?) needs a road at least (\\d+) m wide or a station within (\\d+) m\\. Road: (unknown|[\\d.]+ m)( \\(ok\\))?\\. (?:Station: ([\\d.]+) m( \\(ok\\))?\\.|Station distance is unknown, so it is treated as not near\\.)$`).exec(s);
   if (m) {
     const road = m[5] === 'unknown' ? t('ck.road.unk') : m[5] + (m[6] ? ' ' + t('ck.ok') : ''), stn = m[7] ? t('ck.stn.v', { v: m[7] }) + (m[8] ? ' ' + t('ck.ok') : '') : t('ck.stn.unk');
     return t('ck.use.need', { who: who(m[1]), what: what(m[2]), r: m[3], s: m[4], road, stn });
@@ -69,7 +81,9 @@ function eiaWhy(w) {
 /** An option note in the chosen language: the code picks the text, the engine numbers (v) fill it. Unknown code: the English text.
  * @param {{ code: string, text: string, v?: Record<string, number|string> }} n */
 export function noteText(n) {
-  const k = 'note.' + n.code + (n.v?.type ? '.' + n.v.type : '');
+  // FEAT-27: the use cap note has a hotel (rooms) form and an m² form; a banned tier has no road.
+  const k = n.code === 'USE_CAP' ? 'note.USE_CAP.' + (n.v?.road ? '' : 'ban.') + (n.v?.type === 'hotel' ? 'hotel' : n.v?.road && n.v?.type === 'office' ? 'office' : 'other')
+    : 'note.' + n.code + (n.v?.type ? '.' + n.v.type : '');
   if (!has(k)) return n.text;
   return t(k, Object.fromEntries(Object.entries(n.v ?? {}).map(([a, b]) => [a, typeof b === 'number' ? fmt(b) : b])));
 }
@@ -108,6 +122,7 @@ const REASONS = [
   [/A slender tower of at least 300 m² per floor does not fit this plot with the open space and planted area rules\./, 'ev.noB', []],
   [/Two towers of at least 300 m² per floor, (\d+) m apart, do not fit this plot with the open space and planted area rules\./, 'ev.noC', ['gap']],
   [/No design fits this plot with these settings\./, 'ev.nofit', []],
+  [/Zone (\S+) \((.+?)\) is not a housing or commercial zone, so this tool cannot check a building there\./, 'ev.zone.unsup', ['code', 'nm']], // FEAT-23
 ];
 
 /** An engine refusal or reason in the chosen language. Text that is not known shows as it is. @param {string} s */
@@ -117,8 +132,30 @@ export function engineText(s) {
   for (let rest = s.trim(); rest;) {
     const hit = REASONS.map(([re, key, names]) => ({ m: new RegExp('^' + re.source).exec(rest), key, names })).find((x) => x.m);
     if (!hit?.m) return s;
-    out.push(t(hit.key, Object.fromEntries(hit.names.map((n, i) => [n, /** @type {RegExpExecArray} */ (hit.m)[i + 1]]))));
+    const g = /** @type {RegExpExecArray} */ (hit.m);
+    out.push(t(hit.key, Object.fromEntries(hit.names.map((n, i) => [n, n === 'nm' && getLang() === 'th' ? zoneDef(g[1])?.nameTh ?? g[i + 1] : g[i + 1]]))));
     rest = rest.slice(hit.m[0].length).trim();
   }
   return out.join(' ');
+}
+
+/** Rule card text of a zone use rule (value or note) in the chosen language. The engine writes it for every zone except ย.10. Unknown text shows as is.
+ * FEAT-23/27. @param {string} s */
+export function useRuleText(s) {
+  if (typeof s !== 'string') return s;
+  if (/^Not checked\.?$/.test(s)) return t('f23.use.unchecked');
+  let m = /^Zone (\S+), plan 2556 art (.*)\.$/.exec(s);
+  if (m) return m[2] ? t('ck.rn.zone', { code: m[1], art: m[2] }) : t('ck.rn.unread', { code: m[1] });
+  m = /^The use rules of zone (\S+) are not read yet\.$/.exec(s);
+  if (m) return t('ck.rn.unread', { code: m[1] });
+  if (s.startsWith('Residential floors follow')) return t('ck.rn.mixed');
+  m = /^(Residential building|Office|Hotel|Shop or commerce): (.+)\.$/.exec(s);
+  if (!m) return s;
+  const key = { 'Residential building': 'res', Office: 'office', Hotel: 'hotel', 'Shop or commerce': 'retail' }[m[1]];
+  if (m[2] === 'no size limit at plan level') return t('ck.rn.free', { who: t('ck.who.' + key) });
+  const tiers = m[2].split('; ').map((x) => {
+    const q = /^above ([\d,]+) (rooms|m²) (?:(not allowed)|needs a road (\d+) m wide or a station within (\d+) m)$/.exec(x);
+    return q ? t(q[3] ? 'ck.rn.ban' : 'ck.rn.need', { n: q[1], u: q[2] === 'rooms' ? t('ck.unit.rooms') : 'm²', r: q[4] ?? '', s: q[5] ?? '' }) : x;
+  });
+  return t('ck.rn.tiers', { who: t('ck.who.' + key), tiers: tiers.join('; ') });
 }
