@@ -4,6 +4,9 @@ import { clip } from '../geo/clip.js';
 import { multiArea } from '../geo/polygon.js';
 import { bboxPts, fromR, onOutline, gap } from './geom.js';
 
+/** A: corridor width the layout draws (m). An edit cannot make a corridor narrower. A layout rule, not a legal check. */
+export const CORR_M = 1.8;
+
 /** @typedef {import('../p3.d.ts').Room} Room */
 /** @typedef {import('../p3.d.ts').Edit} Edit */
 /** @typedef {import('../p3.d.ts').SpaceReq} SpaceReq */
@@ -40,7 +43,7 @@ function clipRect(r, a, plate) {
 }
 /**
  * Apply edits in order. A rejected edit changes nothing and is named in `reason`.
- * Rejected when: the id is missing or taken, the core is removed, the room loses more than 5% of its area off the plate, or it overlaps another room by more than 0.5 m².
+ * Rejected when: the id is missing or taken, the core is removed, a corridor becomes narrower than CORR_M, the room loses more than 5% of its area off the plate, or it overlaps another room by more than 0.5 m².
  * @param {import('../p3.d.ts').FloorLayout} L @param {MP} plate @param {Edit[]} edits @param {SpaceReq[]} specs
  * @returns {import('../p3.d.ts').FloorLayout}
  */
@@ -53,6 +56,7 @@ export function applyEdits(L, plate, edits, specs) {
     const r = e.op === 'add' ? e.room.rect : e.op === 'resize' ? e.rect : /** @type {Room} */ (cur).rect.map((v, i) => v + (i % 2 ? e.dy : e.dx));
     const nr = [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])], c = clipRect(nr, L.angle, plate), ra = (nr[2] - nr[0]) * (nr[3] - nr[1]);
     if (!c || ra < 1) return void bad.push(`${tag}: empty`);
+    if ((e.op === 'add' ? e.room.kind : /** @type {Room} */ (cur).kind) === 'corridor' && Math.min(nr[2] - nr[0], nr[3] - nr[1]) < CORR_M - 0.01) return void bad.push(`${tag}: corridor too narrow`);
     const old = cur ? cur.area / Math.max(1e-9, (cur.rect[2] - cur.rect[0]) * (cur.rect[3] - cur.rect[1])) : 1;
     if (c.area / ra < Math.min(0.95, old) - 0.02) return void bad.push(`${tag}: leaves the plate`);
     const hit = rooms.find((o) => o !== cur && gap(o.rect, nr) === 0 && multiArea(clip('intersection', [[o.poly]], [c.piece])) > 0.5);

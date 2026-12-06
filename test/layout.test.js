@@ -76,6 +76,9 @@ describe('FEAT-29 layout engine', () => {
     const ov = run(P, { edits: [{ op: 'resize', id: u.id, rect: v.rect }] });
     assert.match(ov.reason, /overlaps/);
     assert.match(run(P, { edits: [{ op: 'remove', id: 'core' }] }).reason, /core stays/);
+    const cor = run(P).rooms.find((r) => r.kind === 'corridor'), [x0, y0, x1, y1] = cor.rect, thin = x1 - x0 < y1 - y0 ? [x0, y0, x0 + 1, y1] : [x0, y0, x1, y0 + 1];
+    assert.match(run(P, { edits: [{ op: 'resize', id: cor.id, rect: thin }] }).reason, /corridor too narrow/); // FEAT-30: a corridor keeps its 1.8 m
+    assert.equal(reasonKey('edit 1 (resize c): corridor too narrow'), 'pe.err.narrow');
     assert.match(run(P, { edits: [{ op: 'move', id: 'nope', dx: 1, dy: 0 }] }).reason, /no such room/);
   });
   test('a crafted programme cannot freeze the page: at most MAX_ITEMS spaces per floor, the rest unmet', () => {

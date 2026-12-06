@@ -11,6 +11,7 @@ export default {
   'pe.undo': 'Undo', 'pe.redo': 'Redo', 'pe.reset': 'Reset this floor', 'pe.addFrom': 'Add a space from the list', 'pe.custom': 'Or a name of your own', 'pe.area': 'Area (m²)', 'pe.add': 'Add',
   'pe.applies': 'Your changes apply to floor {f}.',
   'pe.err.out': 'That would put the room outside the plot. Nothing changed.', 'pe.err.overlap': 'That would overlap another room. Nothing changed.',
+  'pe.err.narrow': 'A corridor cannot be narrower than 1.8 m here. Nothing changed.',
   'pe.err.core': 'The lifts and stairs must stay.', 'pe.err.other': 'That change did not work. Nothing changed.', 'pe.err.nospace': 'There is no free spot big enough on this floor.',
   'pe.stale': 'Some of your changes no longer fit the new layout. Use Reset this floor to start again.',
 };

@@ -12,7 +12,7 @@ import { planCtx, floorName } from '../render/plan2d.js';
 const STEP = 0.5, MIN = 1; // metres: arrow step, smallest side of a room
 
 /** Text key for an engine reason. @param {string} reason */
-export const reasonKey = (reason) => (/overlaps/.test(reason) ? 'pe.err.overlap' : /leaves the plate|empty/.test(reason) ? 'pe.err.out' : /core stays/.test(reason) ? 'pe.err.core' : 'pe.err.other');
+export const reasonKey = (reason) => (/overlaps/.test(reason) ? 'pe.err.overlap' : /leaves the plate|empty/.test(reason) ? 'pe.err.out' : /core stays/.test(reason) ? 'pe.err.core' : /too narrow/.test(reason) ? 'pe.err.narrow' : 'pe.err.other');
 
 /**
  * Try one edit on top of the stored edits. A rejected edit changes nothing.

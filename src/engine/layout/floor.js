@@ -5,12 +5,12 @@ import { clip } from '../geo/clip.js';
 import { multiArea } from '../geo/polygon.js';
 import { BIG, rect, angleOf, toR, fromR, swapXY, mapMP, bboxMP, areaLeft, xAtArea, cutX } from './geom.js';
 import { AREA, seqOf } from './units.js';
-import { roomOf, scoreOf, applyEdits } from './edits.js';
+import { roomOf, scoreOf, applyEdits, CORR_M } from './edits.js';
 
 /** @typedef {import('../p3.d.ts').SpaceReq} SpaceReq */
 /** @typedef {import('../p3.d.ts').FloorLayout} FloorLayout */
 /** @typedef {import('../types').MultiPoly} MP */
-const CORR = 1.8, DMIN = 7.5, DMAX = 10, MIN_UNIT = 20; // A: corridor width, daylit band depth range, smallest unit kept (m, m²)
+const CORR = CORR_M, DMIN = 7.5, DMAX = 10, MIN_UNIT = 20; // A: corridor width, daylit band depth range, smallest unit kept (m, m²)
 const HIGH_RISE_M = 23, SECOND_STAIR_LEN = 24; // A: high-rise from 23 m (Building Control Act, to confirm); a separate second stair when the corridor is 24 m or longer
 const LIFT_M2 = 8, STAIR_M2 = 16, LIFT_PER_M2 = 8000; // A: lift with landing, fire stair with landing, one lift per 8,000 m² of total floor area
 
