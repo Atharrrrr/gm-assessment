@@ -167,6 +167,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
     const topbar = h('header', { class: 'topbar' }, h('div', { class: 'brand' }, logo, h('h1', { class: 'brand-n' }, t('app.name'))),
       h('nav', { 'aria-label': t('nav.progress') }, h('ol', { class: 'stepper' }, stepBtns)),
       h('div', { class: 'bar-actions' },
+        h('button', { type: 'button', class: 'btn ghost', id: 'btn-home', onclick: () => showHome(), title: t('btn.home') }, icon('pin', 18), h('span', { class: 'bl' }, t('btn.home'))), // FEAT-21
         h('button', { type: 'button', class: 'btn ghost', id: 'btn-help', onclick: () => openDlg(dlgHelp, 'btn-help'), title: t('help.title') }, icon('help', 18), h('span', { class: 'bl' }, t('help.btn'))),
         h('button', { type: 'button', class: 'btn ghost icon-only', id: 'btn-settings', 'aria-label': t('set.title'), title: t('set.title'), onclick: () => openDlg(dlgSet, 'btn-settings') }, icon('gear', 20))));
 
@@ -302,6 +303,21 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
     prev = st;
   }
 
+  /* FEAT-21/22: the home page (lazy chunk) and the sample tour */
+  let homeOff = /** @type {null|(() => void)} */ (null);
+  async function showHome() {
+    homeOff?.();
+    const el = document.body.appendChild(h('div', { id: 'home' }));
+    const { mountHome } = await import('./views/home.js');
+    const close = () => { off(); el.remove(); homeOff = null; };
+    const off = mountHome(el, {
+      onSample: async () => { close(); (await import('./tour.js')).startTour(ctx); },
+      onStart: () => { close(); go(1); },
+    });
+    homeOff = close;
+    /** @type {HTMLElement|null} */ (el.querySelector('h1'))?.focus?.({ preventScroll: true });
+  }
+
   const ro = new ResizeObserver(() => { map.resize(); view?.draw(); });
   function start() { document.removeEventListener('keydown', onKey); build(); ro.disconnect(); ro.observe(/** @type {any} */ (view).canvas); fillSettings(); fillHelp(); view?.draw(); }
   onLang(start);
@@ -311,4 +327,5 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   if (st0.step > 1) fitPlot(map, st0.plot, true); // a shared link opens on its plot
   checkZone(plotCentre(), schedule);
   if (!plotFromHash) discover.snapSite(ctx, plotCentre(), S.get().plot); // the demo plot should not sit on the road
+  if (!location.hash || location.hash === '#') showHome(); // FEAT-21: a fresh visit opens on the home page
 }
