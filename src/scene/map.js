@@ -31,6 +31,7 @@ export const flyTo = (map, at, reduce) => map.flyTo({ center: at, zoom: 18, dura
 export function fitPlot(map, plot, reduce) {
   if (plot.length < 3) return;
   const b = plot.reduce((a, p) => [Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.max(a[2], p[0]), Math.max(a[3], p[1])], [180, 90, -180, -90]);
+  if (map.getPitch() > 0) map.jumpTo({ pitch: 0 }); // the bounds fit is computed at the current pitch; a tilted camera left the plot off-centre
   map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 90, maxZoom: 19, duration: reduce ? 0 : 700 });
 }
 

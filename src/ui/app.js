@@ -9,6 +9,7 @@ import { toViewModel } from '../state/viewmodel.js';
 import { installLayers, updateLayers, retheme } from '../scene/layers.js';
 import { fitPlot, edgeAt } from '../scene/map.js';
 import { createDrawing } from '../scene/draw.js';
+import { createLayer3d } from '../scene/layer3d.js';
 import { zone, checkZone } from './zone.js';
 import { render as renderIso } from './render/iso3d.js';
 import { render as renderPlan } from './render/plan2d.js';
@@ -47,6 +48,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   const ctx = { store: S, map, vm, redraw: schedule, startOver: () => {}, openReport: () => {} };
 
   /* ---------- map: layers, click handling, drawing tools ---------- */
+  const layer3d = createLayer3d(map); /** @type {any} */ (window).__layer3d = layer3d; // FEAT-11; the e2e hook, like __app
   let installed = false, /** @type {any[] | null} */ layerKey = null;
   const install = () => { if (installed || !map.isStyleLoaded()) return; installed = true; installLayers(map); schedule(); };
   map.on('load', install); map.on('styledata', install); install();
@@ -135,8 +137,8 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
     const st = S.get();
     if (n < 1 || n > 6 || (n > st.step && reasonBlocked(st, n)) || (n > st.step + 1 && n > st.maxStep)) return;
     S.set({ step: n, view: /** @type {string} */ (DEFAULT_VIEW[n]), draft: [], plotError: '' });
-    if (n === 2) fitPlot(map, st.plot, reduced());
     announce(t('ann.step', { n, name: t(`step.${n}.name`) })); view?.draw(); view?.title.focus({ preventScroll: true });
+    if (n === 2) fitPlot(map, st.plot, reduced()); // after draw: the map may have been hidden (3D view) and must be resized first
     if (!wide()) window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
   }
 
@@ -245,9 +247,10 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
         if (floorBar.dataset.k !== k) { floorBar.dataset.k = k; floorBar.replaceChildren(h('legend', { class: 'sr' }, t('cv.floor')), h('div', {}, o.rows.map((/** @type {any} */ r, /** @type {number} */ i) => h('label', {}, h('input', { type: 'radio', name: 'floor', value: i, onchange: () => S.set({ floor: i }) }), h('span', {}, r.short))))); }
         floorBar.querySelectorAll('input').forEach((inp, i) => { inp.checked = i === idx; });
       }
-      cap.textContent = st.view === 'plan' ? (lvl ? t('cap.plan', { l: lvl.label, a: fmt(lvl.per), n: lvl.floors }) : '') : t('cap.' + st.view);
       const showPlot = !(applied === 'edit' && n === 2), lk = [st.plot, st.roadEdge, st.step, st.site, st.result, c, showPlot];
       if (installed && st.view === 'map' && (!layerKey || lk.some((v, i) => v !== /** @type {any[]} */ (layerKey)[i]))) { layerKey = lk; updateLayers(map, st, c, showPlot); }
+      const on3d = installed && layer3d.sync(st, c, reduced());
+      cap.textContent = st.view === 'plan' ? (lvl ? t('cap.plan', { l: lvl.label, a: fmt(lvl.per), n: lvl.floors }) : '') : t(st.view === 'map' && on3d ? 'cap.map3' : 'cap.' + st.view);
       const zt = zone.status === 'idle' ? '' : discover.zoneParts().join(' ');
       if (statusEl.textContent !== zt) statusEl.textContent = zt;
       notify(st);

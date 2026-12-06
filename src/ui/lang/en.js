@@ -126,6 +126,7 @@ export default {
   "view.3d": "3D",
   "view.plan": "Plan",
   "cap.map": "Map data © OpenStreetMap contributors. Not a land survey.",
+  "cap.map3": "Map data © OpenStreetMap contributors. The allowed shape stands on your plot. Tilt the map with two fingers, or right-drag. Not a land survey.",
   "cap.3d": "Simple 3D of the allowed shape and the design. Drag to turn.",
   "cap.plan": "Road side at the top. {l}: {a} m² per floor, {n} floors like this.",
   "cap.plan.1": "Road side at the top. {l}: {a} m² per floor, {n} floor like this.",
