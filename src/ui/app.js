@@ -323,7 +323,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
     const { mountHome } = await import('./views/home.js');
     const close = () => { off(); el.remove(); hide(false); homeOff = null; };
     const off = mountHome(el, {
-      onSample: async () => { close(); (await import('./tour.js')).startTour(ctx); },
+      onSample: async () => { close(); (await import('./tour.js')).startTour(ctx); view?.draw(); fitPlot(map, S.get().plot, reduced()); checkZone(plotCentre(), schedule); }, // the sample is not at the start view
       onStart: () => { close(); go(1); },
     });
     homeOff = close;

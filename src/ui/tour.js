@@ -4,9 +4,9 @@ import { h, announce } from './dom.js';
 import { t, onLang } from './i18n.js';
 import { initial } from '../state/store.js';
 
-/** The sample plot: 60 x 40 m (2,400 m²) next to Sukhumvit Road, side 1 on the road. It is the plot the road snap gives at the
- *  demo centre; the plain demo square sits on the road itself, which satellite images show. Illustrative only: not a real land parcel. */
-export const TOUR_PLOT = /** @type {import('../engine/types').LngLat[]} */ ([[100.5850115, 13.7200417], [100.5854598, 13.7197223], [100.5856776, 13.7200145], [100.5852293, 13.7203339]]);
+/** The sample plot: 75 x 32 m (2,400 m²), an empty lot on Rama IV Road (zone ย.9), side 1 on the road. Checked 07 Dec 2026: no building in
+ *  the BMA 2569 building data, bare ground in a March 2026 aerial photo. Illustrative only: not a surveyed land parcel. */
+export const TOUR_PLOT = /** @type {import('../engine/types').LngLat[]} */ ([[100.5871537, 13.7129694], [100.5878472, 13.7129611], [100.5878508, 13.7132506], [100.5871573, 13.7132589]]);
 
 /** Each stop sets the step and view through the store, like the app's own step change. */
 export const STOPS = [
