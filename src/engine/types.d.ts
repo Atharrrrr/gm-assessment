@@ -50,7 +50,12 @@ export interface Design { key: 'A' | 'B'; name: string; regime: 'low' | 'high'; 
                    gfa: number; far: number; heightRoofDeck: number; heightTop: number;
                    groundCover: number; openSpace: number; pervious: number;
                    units: number; parkingRequired: number; parkingProvided: number;
-                   basementLevels: number; checks: Check[]; plans: PlanLayout[] }
+                   basementLevels: number; checks: Check[]; plans: PlanLayout[];
+                   // FEAT-08: footprint = ground cover polygon; fireLane = 6 m ring area (high-rise, not pervious);
+                   // openRequired = required open space; mix = unit counts (condo), rooms = hotel keys; notes = assumptions shown in the UI
+                   footprint: MultiPoly; fireLane: number; openRequired: number;
+                   mix?: { studio: number; one: number; two: number }; rooms?: number;
+                   notes: { code: string; text: string }[] }
 export interface Check { ruleId: string; label: string; measured: number; limit: number; unit: string;
                   op: '<=' | '>=' | '=='; pass: boolean | 'info'; where?: string }
 export interface PlanLayout { floorIndex: number; rooms: { kind: 'unit' | 'corridor' | 'core' | 'stair';
