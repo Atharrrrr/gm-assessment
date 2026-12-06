@@ -6,17 +6,23 @@ import en from './lang/en.js';
 import f20en from './lang/feat/f20.en.js';
 import f16en from './lang/feat/f16.en.js';
 import f17en from './lang/feat/f17.en.js';
+import f21en from './lang/feat/f21.en.js';
+import f23en from './lang/feat/f23.en.js';
+import f24en from './lang/feat/f24.en.js';
+import f28en from './lang/feat/f28.en.js';
+import f29en from './lang/feat/f29.en.js';
+import f30en from './lang/feat/f30.en.js';
 
 /** @type {Record<string, Record<string, string>>} */
-const dict = { en: { ...en, ...f20en, ...f16en, ...f17en } };
+const dict = { en: { ...en, ...f20en, ...f16en, ...f17en, ...f21en, ...f23en, ...f24en, ...f28en, ...f29en, ...f30en } };
 let lang = 'en';
 /** @type {Array<() => void>} */ const subs = [];
 
 /** @param {string} l */
 async function ensure(l) {
   if (dict[l]) return;
-  const [th, f20, f16, f17] = await Promise.all([import('./lang/th.js'), import('./lang/feat/f20.th.js'), import('./lang/feat/f16.th.js'), import('./lang/feat/f17.th.js')]);
-  dict[l] = { ...th.default, ...f20.default, ...f16.default, ...f17.default };
+  const [th, ...fs] = await Promise.all([import('./lang/th.js'), ...['20', '16', '17', '21', '23', '24', '28', '29', '30'].map((n) => import(`./lang/feat/f${n}.th.js`))]);
+  dict[l] = Object.assign({}, th.default, ...fs.map((m) => m.default));
 }
 const stored = () => { try { return localStorage.getItem('dina.lang') === 'th' ? 'th' : 'en'; } catch { return 'en'; } };
 
