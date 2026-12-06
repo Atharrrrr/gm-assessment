@@ -6,7 +6,8 @@ import { t } from '../i18n.js';
 import { rowLabel } from '../checks.js';
 import { fmt } from '../dom.js';
 import { centroid, bbox, distLine, pole } from '../geom.js';
-import { layoutFloor } from '../../engine/layout/index.js';
+import { layoutFloor, specsOn } from '../../engine/layout/index.js';
+import { effective } from '../../engine/program/program.js';
 import { seqOf } from '../../engine/layout/units.js';
 
 /** @typedef {[number, number]} XY */
@@ -22,23 +23,49 @@ export function sequence(st, n) { return seqOf(st.intent.type, /** @type {Record
 const path = (/** @type {XY[]} */ r) => 'M' + pts(r).replace(/ /g, 'L') + 'Z';
 const FILL = /** @type {Record<string, string>} */ ({ core: 'var(--accent-soft)', corridor: 'var(--surface-2)', lobby: 'var(--surface-2)', space: 'var(--accent-soft)', unit: 'none' });
 
-/** Draw one room: outline, then name and area at its widest point when they fit. */
-function room(/** @type {SVGElement} */ g, /** @type {Room} */ r, /** @type {string} */ name, /** @type {string} */ sub) {
+/** Floor name as the app shows it: G, then 2, 3 ... (floor index 0 = G, index n = floor n + 1). @param {number} i */
+export const floorName = (i) => (i === 0 ? 'G' : String(i + 1));
+/** Draw one room: outline, then name and area at its widest point. A name that does not fit gives way to the area, a turned name or a short label. */
+function room(/** @type {SVGElement} */ g, /** @type {Room} */ r, /** @type {string} */ name, /** @type {string} */ sub, /** @type {string} */ short = '') {
   const k = r.kind;
   g.append(s('path', { d: path(/** @type {XY[]} */ (r.poly)), fill: FILL[k], stroke: k === 'core' ? 'var(--accent)' : k === 'unit' ? 'var(--muted)' : 'var(--border-strong)', 'stroke-width': k === 'core' ? .25 : .16, 'data-room': r.id, 'data-kind': k }));
-  if (!name) return;
-  const [cx, cy] = pole(/** @type {XY[]} */ (r.poly)), bb = bbox(/** @type {XY[]} */ (r.poly)), lw = bb.x1 - bb.x0, h = bb.y1 - bb.y0, px = k === 'corridor' ? 10 : 11.5;
-  const nameOk = tw(name, px) + 4 * u <= lw && 14 * u <= h, subOk = !!sub && tw(sub, px) + 2 * u <= lw && 28 * u <= h;
-  if (nameOk) g.append(T(cx, subOk ? cy - 2 * u : cy + 4 * u, px, name, { b: k !== 'corridor' }));
-  if (subOk) g.append(T(cx, cy + 15 * u, px, sub, { b: 1, c: 'mono' }));
+  if (!name && !sub) return;
+  const [cx, cy] = pole(/** @type {XY[]} */ (r.poly)), bb = bbox(/** @type {XY[]} */ (r.poly)), lw = bb.x1 - bb.x0, h = bb.y1 - bb.y0, px = k === 'corridor' ? 10 : 11.5, rot = `rotate(-90 ${cx.toFixed(2)} ${cy.toFixed(2)})`;
+  const fit = (/** @type {string} */ x, /** @type {boolean} */ turned) => !!x && (turned ? tw(x, px) + 4 * u <= h && 14 * u <= lw : tw(x, px) + 4 * u <= lw && 14 * u <= h);
+  const two = fit(name, false) && !!sub && tw(sub, px) + 2 * u <= lw && 28 * u <= h;
+  if (two) { g.append(T(cx, cy - 2 * u, px, name, { b: 1 }), T(cx, cy + 15 * u, px, sub, { b: 1, c: 'mono' })); return; }
+  /** @type {[string, boolean, boolean][]} */ const tries = [[name, false, true], [sub, false, false], [name, true, true], [short, false, true], [sub, true, false], [short, true, true]];
+  const w = tries.find(([x, turned]) => fit(x, turned));
+  if (w) g.append(T(cx, cy + 4 * u, px, w[0], { b: w[2], c: w[2] ? undefined : 'mono', rot: w[1] ? rot : null }));
 }
-/** @type {{ k: string, v: FloorLayout }|null} */ let memo = null; // the layout is kept while the plate, the use, the mix and the programme stay the same
-function layout(/** @type {XY[]} */ poly, /** @type {import('../../state/store.js').State} */ st, /** @type {number} */ floors, /** @type {number} */ floor) {
-  const prog = /** @type {any} */ (st).program || null, f2f = /** @type {any} */ (st).assumptions?.f2f || 3;
-  const k = JSON.stringify([poly.map((v) => [Math.round(v[0] * 100), Math.round(v[1] * 100)]), st.intent.type, st.intent.mix, floors, floor === 0, floor, prog, f2f]);
-  return (memo && memo.k === k ? memo : (memo = { k, v: layoutFloor({ plate: [[poly]], floor, floors, type: st.intent.type, program: prog, mix: /** @type {Record<string, number>} */ (st.intent.mix), roadDir: [0, -1], f2f }) })).v; // the plan frame has the road at the top (low y)
+/** Split the floor groups of an option wherever the programme spaces differ, so each floor with its own spaces can be picked. @param {any[]} rows @param {import('../../state/store.js').State} st */
+export function planRows(rows, st) {
+  const tot = Math.max(1, ...rows.map((r) => r.to + 1)), prog = effective(/** @type {any} */ (st).program, /** @type {any} */ (st.intent.type), tot);
+  const sig = (/** @type {number} */ f) => specsOn(prog, f).map((x) => x.id).join('|'), out = /** @type {any[]} */ ([]);
+  for (const r of rows) {
+    if (r.parking || r.from < 0 || r.from === undefined) { out.push(r); continue; }
+    const first = out.length; let f0 = r.from;
+    for (let f = r.from; f <= r.to; f++) if (f === r.to || sig(f + 1) !== sig(f)) { out.push({ ...r, from: f0, to: f, floors: f - f0 + 1, short: f0 === f ? floorName(f0) : `${f0 + 1}–${f + 1}`, typical: false }); f0 = f + 1; }
+    if (r.typical) out.slice(first).reduce((b, x) => (x.floors > b.floors ? x : b)).typical = true;
+  }
+  return out;
+}
+/** What the last render drew: the inputs of the layout, the edits and the result. The edit controls read it. @type {{ opts: any, design: string, floor: number, edits: any[], L: FloorLayout, names: Record<string, string>, rows: any[], idx: number }|null} */
+let ctx = null;
+export const planCtx = () => ctx;
+/** @type {{ k: string, v: FloorLayout }|null} */ let memo = null; // the layout is kept while the plate, the use, the mix, the programme and the edits stay the same
+function layout(/** @type {any} */ o, /** @type {any[]} */ edits) {
+  const k = JSON.stringify([o.plate[0][0].map((/** @type {number[]} */ v) => [Math.round(v[0] * 100), Math.round(v[1] * 100)]), o.type, o.mix, o.floors, o.floor, o.program, o.f2f, edits]);
+  return (memo && memo.k === k ? memo : (memo = { k, v: layoutFloor({ ...o, edits }) })).v;
 }
 
+/** Outline, dashed box and eight handles of the selected room (edit mode). */
+function selection(/** @type {Room} */ r) {
+  const [x0, y0, x1, y1] = r.rect, hs = 9 * u, xs = [x0, (x0 + x1) / 2, x1], ys = [y0, (y0 + y1) / 2, y1], names = ['nw', 'n', 'ne', 'w', '', 'e', 'sw', 's', 'se'];
+  return [s('path', { d: path(/** @type {XY[]} */ (r.poly)), fill: 'none', stroke: 'var(--accent)', 'stroke-width': .5, 'pointer-events': 'none' }),
+    s('rect', { x: x0, y: y0, width: x1 - x0, height: y1 - y0, fill: 'none', stroke: 'var(--accent)', 'stroke-width': .15, 'stroke-dasharray': '1 .8', 'pointer-events': 'none' }),
+    ...names.map((n, i) => (n ? s('rect', { x: xs[i % 3] - hs / 2, y: ys[Math.floor(i / 3)] - hs / 2, width: hs, height: hs, class: 'plan-h', 'data-h': n, fill: 'var(--surface)', stroke: 'var(--accent)', 'stroke-width': .2 }) : null)).filter((x) => x)];
+}
 const area0 = (/** @type {XY[]} */ p) => Math.abs(p.reduce((a, v, i) => { const q = p[(i + 1) % p.length]; return a + v[0] * q[1] - q[0] * v[1]; }, 0) / 2);
 /**
  * @param {SVGElement} svg
@@ -49,7 +76,7 @@ const area0 = (/** @type {XY[]} */ p) => Math.abs(p.reduce((a, v, i) => { const 
 export function render(svg, st, c) {
   const o = c.opts[st.opt];
   if (!o || !o.rows.length) { svg.replaceChildren(); return null; }
-  const idx = Math.min(st.floor === null ? Math.max(0, o.rows.findIndex((r) => r.typical)) : st.floor, o.rows.length - 1), lv = o.rows[idx];
+  const rows = planRows(o.rows, st), idx = Math.min(st.floor === null ? Math.max(0, rows.findIndex((r) => r.typical)) : st.floor, rows.length - 1), lv = rows[idx];
   if (lv.poly.length < 3) { svg.replaceChildren(); return null; }
   const fr = (/** @type {number[][]} */ p) => /** @type {XY[]} */ (p.map((v) => c.toSvg(/** @type {XY} */ (v))));
   const plot = fr(c.plot), a = c.toSvg(c.a), b = c.toSvg(c.b), cen = centroid(fr(lv.poly));
@@ -63,22 +90,29 @@ export function render(svg, st, c) {
   const defs = s('defs', {}, s('clipPath', { id: 'plan-clip' }, s('polygon', { points: pts(poly) })));
   /** @type {SVGElement[]} */ const out = [defs, s('polygon', { points: pts(poly), fill: 'var(--surface)', stroke: 'var(--scene-plot)', 'stroke-width': .35 })];
   const vw = Wd + 14, vh = D + 26, ppu = Math.min((svg.clientWidth || 600) / vw, (svg.clientHeight || 400) / vh) || 1; u = 1 / ppu;
-  const lay = lv.parking ? null : layout(poly, st, Math.max(1, o.floors), lv.short === 'G' ? 0 : Math.max(1, idx));
+  const eds = /** @type {any[]} */ ((((/** @type {any} */ (st).edits || {})[st.opt]) || {})[lv.from] || []);
+  const lo = { plate: /** @type {any} */ ([[poly]]), floor: lv.from, floors: Math.max(1, o.floors), type: st.intent.type, program: effective(/** @type {any} */ (st).program, /** @type {any} */ (st.intent.type), Math.max(1, o.floors)), mix: /** @type {Record<string, number>} */ (st.intent.mix), roadDir: /** @type {[number, number]} */ ([0, -1]), f2f: /** @type {any} */ (st).assumptions?.f2f || 3 }; // the plan frame has the road at the top (low y)
+  const lay = lv.parking ? null : layout(lo, eds), names = /** @type {Record<string, string>} */ ({});
+  for (const sp of lo.program.spaces) names[sp.id] = sp.custom ? sp.name : t(sp.name);
+  ctx = lay ? { opts: lo, design: st.opt, floor: lv.from, edits: eds, L: lay, names, rows, idx } : null;
   if (lv.parking) {
     for (let y = 1; y + 5 < D; y += 16) for (let x = 1; x + 2.5 < Wd; x += 2.5) [y, y + 11.5].forEach((yy) => g.append(s('rect', { x, y: yy, width: 2.5, height: 5, fill: 'none', stroke: 'var(--muted)', 'stroke-width': .1 })));
     g.append(T(Wd / 2, D / 2 - 5.5, 13, t('plan.parking'), { b: 1 }));
   } else if (!lay || !lay.ok) g.append(T(Wd / 2, D / 2, 12, t('plan.small'), { b: 1 })); // odd or tiny plate: outline only
   else {
-    const prog = /** @type {any} */ (st).program, names = /** @type {Record<string, string>} */ ({});
-    for (const sp of (prog && prog.spaces) || []) names[sp.id] = sp.custom ? sp.name : t(sp.name);
     const order = ['corridor', 'lobby', 'unit', 'space', 'core'], lab = (/** @type {Room} */ r) => r.kind === 'unit' ? t('unit.' + r.ref) : r.kind === 'space' ? names[r.ref || ''] || r.ref || '' : r.kind === 'corridor' ? t('plan.corr18') : r.kind === 'lobby' ? t('plan.lobby') : r.id === 'core' ? t('plan.core') : t('plan.stair');
-    [...lay.rooms].sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind)).forEach((r) => room(g, r, lab(r), r.kind === 'unit' || r.kind === 'space' ? `${Math.round(r.area)} m²` : r.id === 'core' ? t('plan.core2') : ''));
-    const r = (/** @type {number} */ x) => fmt(x), sum = (/** @type {string[]} */ ks) => lay.rooms.filter((x) => ks.includes(x.kind)).reduce((n, x) => n + x.area, 0), homes = sum(['unit', 'space']), cr = sum(['core']), ci = sum(['corridor', 'lobby']);
-    out.push(T(0, D + 6.5 + 36 * u, 10, t('plan.sum', { h: r(homes), c: r(cr), k: r(ci), r: r(Math.max(0, area0(poly) - homes - cr - ci)), p: r(area0(poly)) }), { a: 'start', c: 'plan-room' }));
-    const sc = lay.score, line = [t('layout.daylit', { p: fmt(sc.daylitPct) }), ...(sc.adjacencyTotal ? [t('layout.adj', { m: sc.adjacencyMet, n: sc.adjacencyTotal })] : []), ...(lay.unmet.length ? [t('layout.unmet', { l: lay.unmet.map((i) => names[i] || i).join(', ') })] : [])];
-    line.forEach((x, i) => out.push(T(Wd, D + 6.5 + (20 + 12 * i) * u, 10, x, { a: 'end', c: 'plan-room' + (i === 2 ? ' plan-warn' : '') })));
+    const short = (/** @type {Room} */ r) => r.kind === 'core' && r.id !== 'core' ? t('plan.stairS') : r.kind === 'space' ? (names[r.ref || ''] || '').slice(0, 3) : '';
+    [...lay.rooms].sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind)).forEach((r) => room(g, r, lab(r), r.kind === 'unit' || r.kind === 'space' ? `${Math.round(r.area)} m²` : r.id === 'core' ? t('plan.core2') : '', short(r)));
+    const r = (/** @type {number} */ x) => fmt(x), sum = (/** @type {string[]} */ ks) => lay.rooms.filter((x) => ks.includes(x.kind)).reduce((n, x) => n + x.area, 0), units = lay.rooms.filter((x) => x.kind === 'unit');
+    const hm = sum(['unit']), sp = sum(['space']), cr = sum(['core']), ci = sum(['corridor', 'lobby']), A0 = area0(poly), word = t('layout.w.' + (units.length && units.every((x) => x.ref === 'shop') ? 'retail' : st.intent.type));
+    const parts = [...(hm ? [`${word} ${r(hm)}`] : []), ...(sp ? [`${t('layout.spaces')} ${r(sp)}`] : []), `${t('layout.core')} ${r(cr)}`, `${t('layout.corr')} ${r(ci)}`, `${t('layout.walls')} ${r(Math.max(0, A0 - hm - sp - cr - ci))}`];
+    out.push(T(0, D + 6.5 + 36 * u, 10, `${parts.join(' + ')} = ${r(A0)} m²`, { a: 'start', c: 'plan-room' }));
+    const sc = lay.score, fl = floorName(lv.from), line = /** @type {[string, boolean][]} */ ([[t('layout.daylit', { p: fmt(sc.daylitPct) }), false], ...(sc.adjacencyTotal ? [[t('layout.adj', { m: sc.adjacencyMet, n: sc.adjacencyTotal }), false]] : []), ...(lay.unmet.length ? [[t('layout.unmet', { f: fl, l: lay.unmet.map((i) => names[i] || i).join(', ') }), true]] : [])]);
+    line.forEach(([x, warn], i) => out.push(T(Wd, D + 6.5 + (20 + 12 * i) * u, 10, x, { a: 'end', c: 'plan-room' + (warn ? ' plan-warn' : '') })));
   }
   out.push(g, s('polygon', { points: pts(poly), fill: 'none', stroke: 'var(--scene-plot)', 'stroke-width': .35 })); // outline on top hides any unit edge
+  const sel = /** @type {any} */ (st).planEdit?.on && lay ? lay.rooms.find((x) => x.id === /** @type {any} */ (st).planEdit.sel) : null;
+  if (sel) out.push(...selection(sel));
   { // the road side is the polygon side nearest to the turned road line: charcoal and heavy
     const ra = sh(rt(a, th)), rb = sh(rt(b, th));
     const k = poly.map((v, i) => /** @type {[number, number]} */ ([distLine([(v[0] + poly[(i + 1) % poly.length][0]) / 2, (v[1] + poly[(i + 1) % poly.length][1]) / 2], ra, rb), i])).sort((x, y) => x[0] - y[0])[0][1], q = poly[(k + 1) % poly.length];

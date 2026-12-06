@@ -7,6 +7,10 @@ import { multiArea } from '../src/engine/geo/polygon.js';
 import en from '../src/ui/lang/feat/f29.en.js';
 import th from '../src/ui/lang/feat/f29.th.js';
 import { readFileSync } from 'node:fs';
+import { tryEdit, undo, redoOne, keyEdit, dragRect, freeSpot, reasonKey } from '../src/ui/views/planedit.js';
+import { planRows, floorName } from '../src/ui/render/plan2d.js';
+import enF30 from '../src/ui/lang/feat/f30.en.js';
+import thF30 from '../src/ui/lang/feat/f30.th.js';
 
 const MIX = { studio: 20, one: 50, two: 30 };
 const box = (w, h) => [[[[0, 0], [w, 0], [w, h], [0, h]]]];
@@ -96,4 +100,51 @@ describe('FEAT-29 layout engine', () => {
     const src = readFileSync(new URL('../src/ui/render/plan2d.js', import.meta.url), 'utf8');
     for (const k of src.match(/t\('(layout\.[a-z]+|plan\.stair|unit\.shop)'/g) || []) assert.ok(en[k.slice(3, -1)], k);
   });
+
+  test('FEAT-30 edit helpers: tryEdit applies and rejects, undo and redo, recompute', () => {
+    const P = box(50, 40), opts = { plate: P, floor: 3, floors: 25, type: 'condo', program: PROG, mix: MIX, roadDir: [0, -1], f2f: 3 };
+    const base = layoutFloor(opts), u = base.rooms.filter((r) => r.kind === 'unit');
+    const r1 = tryEdit(opts, [], { op: 'remove', id: u[0].id });
+    assert.ok(r1.ok && r1.L.score.efficiency < base.score.efficiency, 'efficiency drops after a delete');
+    const bad = tryEdit(opts, r1.edits, { op: 'resize', id: u[1].id, rect: u[2].rect });
+    assert.equal(bad.ok, false); assert.equal(bad.key, 'pe.err.overlap');
+    assert.equal(tryEdit(opts, [], { op: 'move', id: u[0].id, dx: -900, dy: 0 }).key, 'pe.err.out');
+    assert.equal(tryEdit(opts, [], { op: 'remove', id: 'core' }).key, 'pe.err.core');
+    const m1 = tryEdit(opts, [], { op: 'move', id: 'core', dx: 0.5, dy: 0 });
+    if (m1.ok) { const m2 = tryEdit(opts, m1.edits, { op: 'move', id: 'core', dx: 0.5, dy: 0 }); assert.ok(m2.ok && m2.edits.length === 1 && m2.edits[0].dx === 1, 'moves of one room merge'); }
+    const un = undo(r1.edits, []); assert.deepEqual(un.edits, []); assert.equal(un.redo.length, 1);
+    assert.deepEqual(redoOne(un.edits, un.redo).edits, r1.edits);
+    assert.deepEqual(layoutFloor({ ...opts, edits: un.edits }), base, 'undo gives the generated layout back');
+    assert.equal(reasonKey('x: overlaps y'), 'pe.err.overlap');
+  });
+  test('FEAT-30 edit helpers: add a programme space (counts against unmet), keys, drag, free spot', () => {
+    const P = box(50, 40), big = { ...PROG, spaces: [{ ...PROG.spaces[0], floors: { mode: 'all', list: [] }, areaM2: 400 }] };
+    const opts = { plate: P, floor: 3, floors: 25, type: 'condo', program: big, mix: MIX, roadDir: [0, -1], f2f: 3 };
+    const L0 = layoutFloor(opts), spot = freeSpot(opts, [], 10, 6);
+    assert.ok(spot, 'a free spot exists');
+    const r = tryEdit(opts, [], { op: 'add', room: { id: 'gym#100', kind: 'space', ref: 'gym', rect: spot } });
+    assert.ok(r.ok, r.reason);
+    assert.ok(r.L.rooms.some((x) => x.id === 'gym#100' && Math.abs(x.area - 60) < 1));
+    assert.ok(!L0.unmet.length || !r.L.unmet.includes('gym'), 'an added programme space is no longer unmet');
+    assert.deepEqual(keyEdit({ id: 'a', rect: [0, 0, 5, 5] }, 'ArrowLeft', false), { op: 'move', id: 'a', dx: -0.5, dy: 0 });
+    assert.deepEqual(keyEdit({ id: 'a', rect: [0, 0, 5, 5] }, 'ArrowRight', true), { op: 'resize', id: 'a', rect: [0, 0, 5.5, 5] });
+    assert.equal(keyEdit({ id: 'a', rect: [0, 0, 1, 5] }, 'ArrowLeft', true), null);
+    assert.deepEqual(dragRect([0, 0, 10, 10], 'se', 3.1, -2.2), [0, 0, 13, 8]);
+    assert.deepEqual(dragRect([0, 0, 10, 10], 'w', 50, 0), [9, 0, 10, 10], 'a side never shrinks below 1 m');
+  });
+  test('FEAT-29 floors: groups split where the spaces differ; floor names are G, 2, 3', () => {
+    const rows = [{ from: 0, to: 0, floors: 1, short: 'G', typical: false }, { from: 1, to: 22, floors: 22, short: '2–23', typical: true }];
+    const prog = { type: 'condo', spaces: [{ ...PROG.spaces[1], floors: { mode: 'one', list: [0] } }, { ...PROG.spaces[0], floors: { mode: 'one', list: [1] } }, { ...PROG.spaces[0], id: 'roof', floors: { mode: 'one', list: [22] } }] };
+    const out = planRows(rows, { intent: { type: 'condo' }, program: prog });
+    assert.deepEqual(out.map((r) => r.short), ['G', '2', '3–22', '23']);
+    assert.deepEqual(out.map((r) => r.typical), [false, false, true, false]);
+    assert.equal(out.reduce((n, r) => n + r.floors, 0), 23);
+    assert.deepEqual([0, 1, 2].map(floorName), ['G', '2', '3']);
+  });
+  test('FEAT-30 texts: pe.* keys match in en and th, and all keys used in planedit.js exist', () => {
+    assert.deepEqual(Object.keys(enF30).filter((k) => k.startsWith('pe.')).sort(), Object.keys(thF30).filter((k) => k.startsWith('pe.')).sort());
+    const src = readFileSync(new URL('../src/ui/views/planedit.js', import.meta.url), 'utf8');
+    for (const k of new Set([...src.matchAll(/'(pe\.[A-Za-z.]+)'/g)].map((m) => m[1]))) assert.ok(enF30[k], k);
+  });
 });
+

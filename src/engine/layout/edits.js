@@ -63,5 +63,5 @@ export function applyEdits(L, plate, edits, specs) {
     rooms = cur ? rooms.map((o) => (o === cur ? nrm : o)) : [...rooms, nrm];
   });
   const A = multiArea(plate);
-  return { ...L, rooms, score: scoreOf(rooms, specs, A), ...(bad.length ? { reason: bad.join('; ') } : {}) };
+  return { ...L, rooms, unmet: L.unmet.filter((id) => !rooms.some((r) => base(r.id) === id)), score: scoreOf(rooms, specs, A), ...(bad.length ? { reason: bad.join('; ') } : {}) };
 }
