@@ -10,7 +10,7 @@ import { MAX_SPACES, buildSpace, effective, validate, normalise, addCustom, swit
 const SHAPES = ['any', 'rect', 'square', 'long'];
 const nameOf = (/** @type {SpaceReq} */ s) => (s.custom ? s.name : t(s.name));
 const numv = (/** @type {string} */ v) => (v.trim() === '' ? NaN : +v);
-const floorsText = (/** @type {SpaceReq} */ s) => (s.floors.mode === 'all' ? t('f28.fl.all') : s.floors.mode === 'one' ? t('f28.fl.n', { l: s.floors.list[0] ?? '?' }) : t('f28.fl.s', { l: formatFloors(s.floors.list) }));
+const floorsText = (/** @type {SpaceReq} */ s) => (s.floors.mode === 'all' ? t('f28.fl.all') : s.floors.mode === 'one' ? t('f28.fl.n', { l: formatFloors(s.floors.list) || '?' }) : t('f28.fl.s', { l: formatFloors(s.floors.list) }));
 const setVal = (/** @type {any} */ i, /** @type {any} */ v) => { const x = v == null || (typeof v === 'number' && Number.isNaN(v)) ? '' : String(v); if (document.activeElement !== i && i.value !== x) i.value = x; };
 
 /** Radio group drawn as a segmented control. @param {string} name @param {string} legend @param {string[][]} opts @param {(v: string) => void} on */
@@ -42,7 +42,7 @@ export function editor(pre, custom, others, edit, floors) {
   const fmode = seg(pre + 'fm', t('f28.f.floors'), [['one', t('f28.fl.one')], ['some', t('f28.fl.some')], ['all', t('f28.fl.all')]], (v) => {
     const l = cur().floors.list; edit({ floors: { mode: /** @type {any} */ (v), list: v === 'one' ? [l[0] ?? 0] : v === 'some' ? (l.length ? l : [0]) : l } }, ['floors']);
   });
-  const f1 = use('fl1', h('input', { type: 'number', inputmode: 'numeric', min: 0, step: 1, oninput: (/** @type {any} */ e) => { const n = numv(e.target.value); edit({ floors: { mode: 'one', list: [n] } }, ['floors']); } }));
+  const f1 = use('fl1', h('input', { type: 'text', autocomplete: 'off', oninput: (/** @type {any} */ e) => { const l = parseFloors(e.target.value); edit({ floors: { mode: 'one', list: l && l.length === 1 ? l : [] } }, ['floors']); } }));
   const fs = use('fls', h('input', { type: 'text', inputmode: 'text', autocomplete: 'off', oninput: (/** @type {any} */ e) => edit({ floors: { mode: 'some', list: parseFloors(e.target.value) ?? [] } }, ['floors']) }));
   const f1F = h('div', { class: 'field' }, h('label', { for: pre + 'fl1' }, t('f28.f.fl1')), f1, err('fl1')), fsF = h('div', { class: 'field' }, h('label', { for: pre + 'fls' }, t('f28.f.fls')), fs, err('fls'));
   const adjIn = others.map((o) => h('input', { type: 'checkbox', value: o.id, onchange: () => edit({ adjacent: adjIn.filter((x) => x.checked).map((x) => x.value) }, ['adjacent']) }));
@@ -60,13 +60,13 @@ export function editor(pre, custom, others, edit, floors) {
     /** @param {SpaceReq} sp @param {{ field: string, code: string }[]} list */
     sync(sp, list) {
       S = sp; const dims = sp.w !== undefined || sp.d !== undefined;
-      setVal(name, sp.name); setVal(qty, sp.qty); setVal(area, sp.areaM2); setVal(w_, sp.w); setVal(d_, sp.d); setVal(shape, sp.shape); setVal(f1, sp.floors.list[0]); setVal(fs, formatFloors(sp.floors.list));
+      setVal(name, sp.name); setVal(qty, sp.qty); setVal(area, sp.areaM2); setVal(w_, sp.w); setVal(d_, sp.d); setVal(shape, sp.shape); setVal(f1, formatFloors(sp.floors.list.slice(0, 1))); setVal(fs, formatFloors(sp.floors.list));
       size.set(dims ? 'dims' : 'area'); fmode.set(sp.floors.mode); areaF.hidden = dims; dimsF.hidden = !dims; f1F.hidden = sp.floors.mode !== 'one'; fsF.hidden = sp.floors.mode !== 'some';
       adjIn.forEach((i) => { i.checked = sp.adjacent.includes(i.value); }); day.i.checked = sp.daylight; front.i.checked = sp.frontage;
       adjSum.textContent = sp.adjacent.length ? t('f28.f.adj') + ': ' + t('f28.adj.n', { n: sp.adjacent.length }) : t('f28.f.adj') + ': ' + t('f28.adj.none');
       /** @type {Record<string, string>} */ const E = {};
       for (const e of list) E[e.field === 'w' || e.field === 'd' || (e.field === 'areaM2' && dims) ? 'wd' : e.field === 'floors' ? (sp.floors.mode === 'some' ? 'fls' : 'fl1') : e.field] = e.code;
-      for (const k in errs) { const c = E[k]; errs[k].textContent = c ? t('f28.err.' + c, { max: floors() - 1 }) : ''; }
+      for (const k in errs) { const c = E[k]; errs[k].textContent = c ? t('f28.err.' + c, { max: floors() }) : ''; }
       const link = { name, qty, areaM2: area, fl1: f1, fls: fs };
       for (const k in link) /** @type {HTMLElement} */ (/** @type {any} */ (link)[k]).setAttribute('aria-invalid', E[k] ? 'true' : 'false');
       w_.setAttribute('aria-invalid', E.wd ? 'true' : 'false'); d_.setAttribute('aria-invalid', E.wd ? 'true' : 'false');

@@ -75,10 +75,12 @@ describe('FEAT-28 program', () => {
     const at = (f) => spacesOnFloor(p, f).map((s) => s.id).join('');
     assert.equal(at(0), 'ac'); assert.equal(at(1), 'bc'); assert.equal(at(2), 'c'); assert.equal(at(4), 'bc');
   });
-  test('floor list text', () => {
-    assert.deepEqual(parseFloors('1, 3-5'), [1, 3, 4, 5]); assert.deepEqual(parseFloors('2–3;7'), [2, 3, 7]);
-    for (const b of ['', 'a', '5-3', '1,,x', '-1']) assert.equal(parseFloors(b), null, b);
-    assert.equal(formatFloors([1, 3, 4, 5]), '1, 3–5'); assert.equal(formatFloors([3, 4]), '3, 4');
+  test('floor list text (G = index 0, n = index n-1)', () => {
+    assert.deepEqual(parseFloors('G, 3-5'), [0, 2, 3, 4]); assert.deepEqual(parseFloors('ground 2–3;7'), [0, 1, 2, 6]);
+    assert.deepEqual(parseFloors('g-4'), [0, 1, 2, 3]); assert.deepEqual(parseFloors('1, ชั้นล่าง'), [0]);
+    for (const b of ['', 'a', '5-3', '1,,x', '-1', '0', '2-G']) assert.equal(parseFloors(b), null, b);
+    assert.equal(formatFloors([0, 2, 3, 4]), 'G, 3–5'); assert.equal(formatFloors([3, 4]), '4, 5'); assert.equal(formatFloors([0, 1, 2]), 'G–3');
+    for (const l of [[0], [1, 5, 6, 7, 20], [0, 1]]) assert.deepEqual(parseFloors(formatFloors(l)), l);
   });
 });
 

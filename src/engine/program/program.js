@@ -85,24 +85,26 @@ export function validate(program, { floors }) {
 /** The spaces that sit on one floor (0 = ground). @param {Program} program @param {number} floor */
 export const spacesOnFloor = (program, floor) => program.spaces.filter((s) => s.floors.mode === 'all' || s.floors.list.includes(floor));
 
-/** "1, 3-5" -> [1,3,4,5]. Null when the text is not a floor list. @param {string} str */
+/** Floor name shown to people: index 0 is "G", index n is n+1 (the same as the plan floor bar). @param {number} i */
+export const floorLabel = (i) => (i === 0 ? 'G' : String(i + 1));
+/** "G, 3-5" -> [0,2,3,4] (indexes). Accepts G, g, ground, ชั้นล่าง and 1 for the ground floor; 2 and up are the floor numbers. Null when the text is not a floor list. @param {string} str */
 export function parseFloors(str) {
-  const out = new Set();
+  const out = new Set(), at = (/** @type {string} */ x) => (/^(g|ground|ชั้นล่าง|1)$/i.test(x) ? 0 : /^\d{1,3}$/.test(x) && +x > 1 ? +x - 1 : -1);
   for (const tok of String(str).split(/[\s,;]+/).filter(Boolean)) {
-    const m = /^(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?$/.exec(tok);
+    const m = /^([^-–—]+)(?:[-–—]([^-–—]+))?$/.exec(tok);
     if (!m) return null;
-    const a = +m[1], b = m[2] === undefined ? a : +m[2];
-    if (b < a || b > 999) return null;
+    const a = at(m[1]), b = m[2] === undefined ? a : at(m[2]);
+    if (a < 0 || b < a) return null;
     for (let x = a; x <= b; x++) out.add(x);
   }
   return out.size ? [...out].sort((a, b) => a - b) : null;
 }
-/** [1,3,4,5] -> "1, 3–5". Runs of 3 or more are joined. @param {number[]} list */
+/** [0,2,3,4] -> "G, 3–5". Runs of 3 or more are joined. @param {number[]} list */
 export function formatFloors(list) {
   const l = [...new Set(list)].sort((a, b) => a - b), out = [];
   for (let i = 0; i < l.length;) {
     let j = i; while (j + 1 < l.length && l[j + 1] === l[j] + 1) j++;
-    if (j - i >= 2) out.push(l[i] + '–' + l[j]); else for (let k = i; k <= j; k++) out.push(String(l[k]));
+    if (j - i >= 2) out.push(floorLabel(l[i]) + '–' + floorLabel(l[j])); else for (let k = i; k <= j; k++) out.push(floorLabel(l[k]));
     i = j + 1;
   }
   return out.join(', ');
