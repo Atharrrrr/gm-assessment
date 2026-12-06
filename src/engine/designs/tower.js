@@ -45,11 +45,12 @@ function place(region, T, u, plane) {
 
 /** @param {Envelope} env @param {import('../types').Ring} ring @param {XY} u direction of the long side
  * @param {'condo'|'office'|'hotel'} type @param {number} cap floor limit @param {ReturnType<typeof stack>} st
+ * @param {number} [typicalA] most common above-ground plate of design A: B is slimmer (60% of it)
  * @returns {{ floors: {index:number,z0:number,z1:number,plate:MultiPoly,area:number}[], footprint: MultiPoly, fireLane: number, cover: number } | null} */
-export function tower(env, ring, u, type, cap, st) {
+export function tower(env, ring, u, type, cap, st, typicalA) {
   if (!env.slices.length) return null;
   const plot = /** @type {MultiPoly} */ ([[ring]]), A = multiArea(plot), high = env.regime === 'high';
-  for (let T = Math.max(MIN_PLATE, Math.min(1200, 0.35 * A)); ; T = Math.max(MIN_PLATE, T * 0.9)) {
+  for (let T = Math.max(MIN_PLATE, Math.min(1200, 0.35 * A, typicalA ? 0.6 * typicalA : Infinity)); ; T = Math.max(MIN_PLATE, T * 0.9)) {
     const rect = place(env.slices[0].plate, T, u, env.plane);
     if (rect) {
       // Floors = min(GFA_max / plate, plane limit at the corners, band regions, regime height, intent). d is linear: corners are enough.

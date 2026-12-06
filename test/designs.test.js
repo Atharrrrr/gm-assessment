@@ -5,6 +5,7 @@ import { buildEnvelopes } from '../src/engine/envelope.js';
 import { buildDesigns } from '../src/engine/designs/index.js';
 import { clip } from '../src/engine/geo/clip.js';
 import { multiArea } from '../src/engine/geo/polygon.js';
+import { checkAll } from '../src/engine/designs/check.js';
 import { fireLane, UNIT_M2, NET_RATIO, HOTEL_ROOM_M2 } from '../src/engine/designs/shared.js';
 import { openSpace } from '../src/engine/rules/applicable.js';
 
@@ -201,5 +202,17 @@ describe('FEAT-08 designs', () => {
     // the shared helper on the real footprint (133 vertices) used to return the whole open space
     const lane = fireLane(a.footprint, [[[[0, 0], [50, 0], [15, 45]]]]);
     assert.ok(lane > 300 && lane < 0.6 * a.openSpace, `footprint lane ${lane}`);
+  });
+
+  it('demo plot at ROW 30: B is a slimmer tower with more open ground, and every check passes', () => {
+    const typical = (d) => { const m = new Map(); for (const f of above(d)) m.set(Math.round(f.area), (m.get(Math.round(f.area)) || 0) + 1); return [...m].sort((p, q) => q[1] - p[1])[0][0]; };
+    for (const ring of [rect(40, 60), rect(60, 40)]) {
+      const c = base({ ring, rowM: 30 }), env = buildEnvelopes(c), ctx = { ...c, type: 'condo', intent: {} };
+      const r = buildDesigns(env, ctx), a = get(r, 'A'), b = get(r, 'B');
+      assert.ok(typical(b) <= 0.65 * typical(a), `B plate ${typical(b)} vs A ${typical(a)}`);
+      assert.ok(b.openSpace > a.openSpace);
+      assert.ok(b.notes.some((n) => n.code === 'B_SLIM') && !a.notes.some((n) => n.code === 'B_SLIM'));
+      for (const d of checkAll(r.designs, env, ctx)) assert.ok(d.checks.every((x) => x.pass !== false), `${d.key}: ${d.checks.filter((x) => x.pass === false).map((x) => x.ruleId)}`);
+    }
   });
 });

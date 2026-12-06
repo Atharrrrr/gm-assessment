@@ -77,7 +77,7 @@ export function buildDesigns(env, ctx) {
     const useCap = type !== 'condo' && typeof c.rowM === 'number' && c.rowM < P.useRow && !near;
 
     /** @param {'A'|'B'} key @param {string} name @param {NonNullable<ReturnType<typeof terraced>>} r */
-    const finish = (key, name, r, /** @type {Envelope} */ e, /** @type {boolean} */ fellBack, /** @type {boolean} */ capped) => {
+    const finish = (key, name, r, /** @type {Envelope} */ e, /** @type {boolean} */ fellBack, /** @type {boolean} */ capped, /** @type {boolean} */ slim) => {
       const groundA = multiArea(e.slices[0].plate);
       const gfa = r.floors.reduce((s, f) => s + f.area, 0), top = r.floors[r.floors.length - 1].z1;
       const net = NET * r.floors.filter((f) => f.index > 0).reduce((s, f) => s + f.area, 0);
@@ -104,6 +104,7 @@ export function buildDesigns(env, ctx) {
       if (r.fireLane > 0) notes.push({ code: 'FIRE_LANE', text: 'The 6 m fire lane round the building is not counted as planted (pervious) area.' });
       if (basement && perLevel === 0) notes.push({ code: 'NO_BASEMENT', text: 'The plot is too small for a basement car park.' });
       else if (basement && levels === MAX_LEVELS && levels * perLevel < req) notes.push({ code: 'PARKING_SHORT', text: `Five basement levels give ${levels * perLevel} cars. ${req} are needed.` });
+      if (slim) notes.push({ code: 'B_SLIM', text: "Option B uses a slimmer tower (about 60% of option A's floor plate), set further back from the road, to leave more open ground." });
       if (capped) notes.push({ code: 'USE_CAP', text: `On a road narrower than ${P.useRow} m with no station within ${P.stationM} m, ${type === 'office' ? `an office can have at most ${P.officeArea.toLocaleString('en')} m².` : `a hotel can have at most ${P.hotelRooms} rooms.`}` });
       if (fellBack) notes.push({ code: 'HIGH_RISE_DOES_NOT_FIT', text: 'A tall building does not fit here: its 6 m fire lane leaves too little planted space. This design is low-rise (under 23 m).' });
       if (key === 'A' && r.fireLane > 0 && t < 0.5 * groundA) notes.push({ code: 'FIRE_LANE_BINDS', text: 'The 6 m fire lane must stay unplanted, so the building footprint is smaller to keep half the open space planted.' });
@@ -117,8 +118,8 @@ export function buildDesigns(env, ctx) {
       if (rooms !== undefined) d.rooms = rooms;
       return d;
     };
-    /** @param {'A'|'B'} key @param {string} name @param {(e: Envelope, st: ReturnType<typeof stack>) => ReturnType<typeof terraced>} make */
-    const build = (key, name, make) => {
+    /** @param {'A'|'B'} key @param {string} name @param {(e: Envelope, st: ReturnType<typeof stack>) => ReturnType<typeof terraced>} make @param {boolean} [slim] */
+    const build = (key, name, make, slim = false) => {
       for (const [i, e0] of regimes.entries()) {
         const st = stack(e0, groundF2f, f2f, parapet);
         // Use cap: office GFA <= 10,000 m2; hotel rooms <= 80. Floors are trimmed from the top by lowering the floor-area limit.
@@ -130,13 +131,17 @@ export function buildDesigns(env, ctx) {
           e = { ...e, gfaMax: r.floors.reduce((t, f) => t + f.area, 0) - Math.ceil(((rooms - P.hotelRooms) * ROOM) / NET) - 1 }; // from the real GFA, not the limit
           r = make(e, st);
         }
-        if (r) return designs.push(finish(key, name, r, e0, i > 0 && e0.regime === 'low' && regimes[0].regime === 'high', useCap));
+        if (r) return designs.push(finish(key, name, r, e0, i > 0 && e0.regime === 'low' && regimes[0].regime === 'high', useCap, slim));
       }
       return warn(`NO_DESIGN_${key}`, key === 'A' ? 'No terraced design fits the open space and planted area rules on this plot.'
         : 'A slender tower of at least 300 m² per floor does not fit this plot with the open space and planted area rules.');
     };
     build('A', 'Higher floor area (terraced)', (e, st) => terraced(e, ring, type, cap, st));
-    build('B', 'Conservative (slender tower)', (e, st) => tower(e, ring, u, type, cap, st));
+    // B is the slimmer option: its plate is about 60% of A's typical (most common) above-ground plate.
+    const dA = designs.find((d) => d.key === 'A'), counts = new Map();
+    for (const f of dA ? dA.floors.filter((x) => x.index >= 0) : []) counts.set(Math.round(f.area), (counts.get(Math.round(f.area)) || 0) + 1);
+    const typicalA = [...counts].sort((p, q) => q[1] - p[1] || q[0] - p[0])[0]?.[0];
+    build('B', 'Conservative (slender tower)', (e, st) => tower(e, ring, u, type, cap, st, typicalA), !!typicalA);
   } catch {
     warn('DESIGN_ERROR', 'The designs could not be computed for this plot.');
     designs.length = 0;

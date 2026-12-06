@@ -110,9 +110,10 @@ describe('FEAT-09 oracle: check and table (property tests)', () => {
     'plate x scaled by 1.3': (d) => {
       for (const f of d.floors) f.plate = f.plate.map((poly) => poly.map((ring) => ring.map(([x, y]) => [x * 1.3, y])));
     },
-    'every z raised by 50 m (floor z0/z1, heightRoofDeck, heightTop)': (d) => {
-      for (const f of d.floors) { f.z0 += 50; f.z1 += 50; }
-      d.heightRoofDeck += 50; d.heightTop += 50;
+    // Lead (06 Dec): 50 m was not enough for slim, set-back towers far under the road plane; 1,000 m always breaks the plane or the regime.
+    'every z raised by 1,000 m (floor z0/z1, heightRoofDeck, heightTop)': (d) => {
+      for (const f of d.floors) { f.z0 += 1000; f.z1 += 1000; }
+      d.heightRoofDeck += 1000; d.heightTop += 1000;
     },
     'one floor area +500 m2, plate unchanged': (d) => {
       d.floors.find((f) => f.index >= 0).area += 500;
