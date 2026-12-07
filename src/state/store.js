@@ -195,7 +195,8 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
   // The city map answer (FEAT-17): 'auto' uses it. A busy check keeps the last answer, so the result does not flicker.
   onZone(() => { if (zone.status !== 'busy') set({ bmaZone: zone.status === 'ok' ? zoneDef(zone.code)?.code ?? '' : '' }); });
   const h0 = fromHash(loc?.hash ?? '');
-  state = { ...state, ...h0, site: (h0.step || 1) > 1, maxStep: h0.step || 1 };
+  const own = h0.plot && (h0.plot.length !== state.plot.length || h0.plot.some((q, i) => Math.hypot(q[0] - state.plot[i][0], q[1] - state.plot[i][1]) > 1e-6)); // FEAT-37: a plot in the link that is not the demo plot is a picked site, so a map click asks first
+  state = { ...state, ...h0, site: (h0.step || 1) > 1 || !!own, maxStep: h0.step || 1 };
   win?.addEventListener?.('hashchange', () => {
     // Change only what the hash holds. A plot equal to the current one (within 1e-6 degrees) is not replaced: no extra compute.
     const full = /[#&]p=/.test(loc?.hash ?? ''), d = initial().intent; // a full link with no goals means the default goals

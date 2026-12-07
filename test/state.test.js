@@ -33,6 +33,11 @@ describe('FEAT-10 URL hash', () => {
     const s = createStore({ location: { hash: h }, history: { replaceState() {} } });
     assert.equal(s.get().step, 2); assert.equal(s.get().roadEdge, 1); assert.equal(s.get().site, true);
   });
+  it('FEAT-37: a link at step 1 keeps a picked site; the demo plot is not a picked site', () => {
+    const site = (/** @type {any} */ st) => createStore({ location: { hash: toHash(st) }, history: { replaceState() {} } }).get().site;
+    assert.equal(site(initial()), false);
+    assert.equal(site({ ...initial(), plot: initial().plot.map(([x, y]) => [x + 0.001, y]) }), true);
+  });
 });
 
 describe('FEAT-16b / FEAT-17 state', () => {
