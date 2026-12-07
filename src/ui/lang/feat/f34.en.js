@@ -70,7 +70,7 @@ export default {
   'pp.blurb.A': 'It follows the edges of your plot and fills the space the rules allow.', 'pp.blurb.B': 'It is slimmer and leaves more open ground around it.', 'pp.blurb.C': 'Two slim towers with open space between them.',
   'pp.why': 'Of the shapes we tried, this one makes the best use of your plot.', 'pp.picked': 'This is the shape you picked.', 'pp.best': 'Our proposal', 'pp.back': 'Back to our proposal', 'pp.plan': 'See and edit the floor plans',
   'pp.other': 'Try another shape', 'pp.other.t': 'The same goals, built another way. Each shape has its own rule checks.',
-  'pp.eff': 'Usable space', 'pp.net.office': 'Office space', 'pp.net.retail': 'Shop space', 'pp.ask': 'What is inside', 'pp.split': '{a} m² to sell or rent, {b} m² of shared spaces, {c} m² for lifts, stairs and corridors. {d}% of the rooms have daylight.',
+  'pp.eff': 'Usable space', 'pp.net.office': 'Office space', 'pp.net.retail': 'Shop space', 'pp.ask': 'What is inside', 'pp.split': '{a} m² to sell or rent, {b} m² of shared spaces, {c} m² for lifts, stairs and corridors, {e} m² for storage, services and spare space: {g} m² in all. {d}% of the rooms have daylight.',
   'pp.checks': 'Rule checks: {a} of {b} passed', 'pp.numbers': 'More numbers',
   // refine and report
   'rf.rooms': 'Rooms', 'rf.rooms.t': 'Click a room on the floor plan to change its use, move its walls, split it or join it with the next one.', 'rf.rooms.b': 'Edit the floor plan',

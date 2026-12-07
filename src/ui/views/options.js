@@ -55,6 +55,8 @@ export function mount(el, ctx) {
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: () => show(st.view === 'plan' ? '3d' : 'plan') }, icon(st.view === 'plan' ? 'condo' : 'draw', 16), t(st.view === 'plan' ? 'o.show3d' : 'pp.plan')),
         mine ? null : h('button', { type: 'button', class: 'btn', onclick: () => store.set({ optPicked: false, opt: c.best, floor: null }) }, t('pp.back'))));
     const total = o.rows.reduce((/** @type {number} */ a, /** @type {any} */ r) => a + r.total, 0), ask = findings.askedGot(o, c.program), T = o.layout?.totals;
+    const abc = T ? [T.sellableM2, T.spacesM2, T.coreM2 + T.corridorM2].map(Math.round) : [];
+    const split = T && [...abc, Math.max(0, abc.reduce((l, x) => l - x, Math.round(o.GFA)))]; // the rest is storage, services and spare space, so the parts add up to the total
     const unitRows = T ? Object.entries(T.units).filter(([, n]) => n).map(([k, n]) => [t('unit.' + k), fmt(n), t('o.avg', { a: fmt(T.unitArea[k] / n) })]) : [];
     const key = JSON.stringify([c.best, st.opt, type, o.GFA, o.units, ask, document.documentElement.lang, o.checks.map((/** @type {any} */ x) => x.pass), unitRows]); // built again only when a number changes, so folds and focus stay
     if (detail.dataset.k !== key) {
@@ -64,7 +66,7 @@ export function mount(el, ctx) {
         fold('ask', t('pp.ask'), h('ul', { class: 'ask' }, unitRows.map(([a, b, x]) => h('li', { class: 'ok' }, h('span', { class: 'ck' }, icon('check', 14)), h('span', {}, a), h('b', { class: 'mono' }, '× ' + b), h('small', {}, x))),
           ask.map((x) => h('li', { class: x.got >= x.asked ? 'ok' : 'bad' }, h('span', { class: 'ck' }, icon(x.got >= x.asked ? 'check' : 'alert', 14)), h('span', {}, x.custom ? x.name : t(x.name)), h('b', { class: 'mono' }, x.got >= x.asked ? `× ${fmt(x.got)}` : t('g.part', { a: x.got, b: x.asked })),
             h('small', {}, `${fmt(x.areaM2)} m² · ${x.floors.length === o.floors && o.floors > 1 ? t('f28.fl.all') : x.floors.length === 1 ? t('f28.fl.n', { l: floorLabel(x.floors[0]) }) : t('f28.fl.s', { l: formatFloors(x.floors) })}`)))),
-          T ? h('p', { class: 'hint' }, t('pp.split', { a: fmt(T.sellableM2), b: fmt(T.spacesM2), c: fmt(T.coreM2 + T.corridorM2), d: fmt(T.daylitPct) })) : null),
+          split ? h('p', { class: 'hint' }, t('pp.split', { a: fmt(split[0]), b: fmt(split[1]), c: fmt(split[2]), e: fmt(split[3]), g: fmt(Math.round(o.GFA)), d: fmt(T.daylitPct) })) : null),
         fold('checks', t('pp.checks', { a: o.pass, b: o.total }), h('ul', { class: 'checklist' }, o.checks.map(checkItem))),
         fold('more', t('pp.numbers'), h('dl', { class: 'dl' },
           ...[[t('k.gfa.full'), `${fmt(o.GFA)} m²`, t('k.gfa.t')], [t('k.far'), t('k.far.v', { a: fmt(o.FAR, 2), b: fmt(farLimit(c), 2) }), t('k.far.t')],
