@@ -27,6 +27,7 @@ const startEngine = () => {
 map.once('load', startEngine);
 setTimeout(startEngine, 3000);
 
+import('./analytics.js').then((m) => m.startAnalytics(store)).catch(() => {}); // FEAT-39: the app works without it
 import('./ui/app.js').then((m) => m.startApp({ store, map, mapEl, statusEl, plotFromHash })).catch((e) => {
   statusEl.textContent = 'The app could not start. Reload the page. (' + (e instanceof Error ? e.message : e) + ')';
   throw e;

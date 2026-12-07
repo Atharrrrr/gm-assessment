@@ -1,6 +1,7 @@
 // @ts-check
 // FEAT-01..04: the app shell. Top bar, stepper, panel, canvas (the real map plus the 3D and plan views), dialogs and event wiring.
 // Views only read the store. The shell is built again when the language changes. The store keeps all state.
+import { ANALYTICS } from '../config.js';
 import { h, s, icon, fmt, announce } from './dom.js';
 import { engineText, rowLabel } from './checks.js';
 import { t, initLang, getLang, setLang, onLang } from './i18n.js';
@@ -148,7 +149,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
      
       h('h3', { class: 'sub' }, t('help.how')), h('ol', { class: 'howto' }, IDS.map((_, i) => h('li', {}, h('b', {}, t(`step.${i + 1}.name`)), ' ', t(`step.${i + 1}.what`)))),
       h('h3', { class: 'sub' }, t('help.tips')), h('ul', {}, [1, 2, 3, 4].map((i) => h('li', {}, t('help.tip.' + i)))),
-      h('h3', { class: 'sub' }, t('help.data')), h('ul', {}, [1, 2, 3, 4].map((i) => h('li', {}, t('help.data.' + i)))),
+      h('h3', { class: 'sub' }, t('help.data')), h('ul', {}, [1, 2, 3, 4, ...(ANALYTICS.id ? [5] : [])].map((i) => h('li', {}, t('help.data.' + i)))),
       h('h3', { class: 'sub' }, t('help.chips')), h('ul', {}, ['ver', 'inf', 'asm', 'q'].map((k) => h('li', {}, t('help.chip.' + k)))),
       h('h3', { class: 'sub' }, t('help.gloss')), compare.glossary(), h('p', { class: 'hint' }, t('app.notice')), closeBtn(dlgHelp));
   }
