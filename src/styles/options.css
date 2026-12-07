@@ -2,3 +2,32 @@
 .bar-C{background:var(--scene-design-c)}
 .cmp .colC,.opt-C .cardhead b,.pv[data-k=C] .pv-cap{color:var(--scene-design-c)}
 .card.opt.off{opacity:.55;cursor:not-allowed}
+/* FEAT-34/35/36: goals, findings and the proposal */
+.kpis4{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--s-2);margin:var(--s-3) 0}
+.pp>.hint{margin:var(--s-2) 0 0}
+.pp-other .cards{margin-top:var(--s-3)}
+.seg .seg-sub,.tiles .seg-sub{display:block;font-size:var(--fs-xs);font-weight:500;opacity:.85}
+.seg-sub:empty{display:none}
+.seg span:has(.seg-sub:not(:empty)){flex-direction:column}
+.tiles label[data-fit=stop] .seg-sub{color:var(--fail);opacity:1}
+.tiles label[data-fit=warn] .seg-sub{color:var(--warn);opacity:1}
+.fz-card{border-left:4px solid var(--pass)}
+.fz-card.is-warn{border-left-color:var(--warn)}
+.fz-card.is-stop{border-left-color:var(--fail)}
+.fz-list{list-style:none;margin:var(--s-2) 0 0;padding:0}
+.fz{display:grid;grid-template-columns:auto 1fr;gap:2px var(--s-2);padding:var(--s-3) 0;border-top:1px solid var(--border)}
+.fz:first-child{border-top:0}
+.fz .ck{color:var(--info)}.fz-ok .ck{color:var(--pass)}.fz-warn .ck{color:var(--warn)}.fz-stop .ck{color:var(--fail)}
+.fz b{font-weight:600}.fz p{margin:2px 0 0;font-size:var(--fs-sm);color:var(--muted)}
+.fz .row{flex-wrap:wrap;margin-top:var(--s-2);gap:6px}
+.fz>.tag{grid-column:2;justify-self:start;margin-top:6px}
+.ask{list-style:none;margin:0;padding:0}
+.ask li{display:grid;grid-template-columns:auto 1fr auto;gap:0 var(--s-2);align-items:baseline;padding:6px 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm)}
+.ask small{grid-column:2/-1;color:var(--muted)}
+.ask .ok .ck,.ask .ok>.ck{color:var(--pass)}.ask .bad .ck{color:var(--warn)}
+.pg-group h4{margin:var(--s-3) 0 0;font-size:var(--fs-xs);color:var(--muted);font-weight:600}
+.pg-need{display:block;color:var(--muted);font-weight:400}
+.pg-state{margin-left:auto;font-size:var(--fs-xs);white-space:nowrap}
+.pg-state.ok{color:var(--pass)}.pg-state.bad{color:var(--warn);font-weight:600}
+.rep-main{grid-template-columns:1fr 1.4fr}
+.seg input:checked+span .seg-sub{color:inherit}

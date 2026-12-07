@@ -12,7 +12,7 @@ const store = () => createStore(undefined); // no window: no hash sync
 
 describe('FEAT-10 URL hash', () => {
   it('round trips step, view, opt, floor, plot, road, width and type', () => {
-    const s = { ...initial(), step: 5, view: 'plan', opt: 'B', floor: 3, roadEdge: 2, roadWidth: 12.5, roadWidthEdited: true, intent: { ...initial().intent, type: 'hotel' } };
+    const s = { ...initial(), step: 5, view: 'plan', opt: 'B', optPicked: true, floor: 3, roadEdge: 2, roadWidth: 12.5, roadWidthEdited: true, intent: { ...initial().intent, type: 'hotel' } };
     const h = toHash(s), o = fromHash(h);
     assert.match(h, /p=[\d.]+,[\d.]+;/);
     assert.deepEqual([o.step, o.view, o.opt, o.floor, o.roadEdge, o.roadWidth, o.roadWidthEdited, o.intent.type], [5, 'plan', 'B', 3, 2, 12.5, true, 'hotel']);

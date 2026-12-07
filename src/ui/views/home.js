@@ -45,12 +45,11 @@ function hero() {
   const cell = (/** @type {number} */ i, /** @type {any[]} */ kids) => s('g', { transform: `translate(${i * CELL + 10} 14)` }, s('rect', { class: 'hc-card', width: 120, height: 120, rx: 14 }), kids);
   const plot = 'M24 40 L96 34 L100 82 L22 86 Z', road = s('path', { class: 'hc-road', d: 'M14 98 H106' });
   const face = (/** @type {string} */ d, /** @type {number} */ o) => s('path', { d, class: 'hc-env', style: `opacity:${o}` });
-  const tower = (/** @type {number} */ x, /** @type {number} */ hgt, /** @type {string} */ k) => s('g', {}, s('rect', { x, y: 96 - hgt, width: 22, height: hgt, rx: 2, class: 'hc-' + k }), s('text', { x: x + 11, y: 92, 'text-anchor': 'middle', class: 'hc-let' }, k.toUpperCase()));
   const cells = [
     cell(0, [s('path', { d: plot, class: 'hc-plot' }), road]),
     cell(1, [s('path', { d: plot, class: 'hc-plot' }), s('path', { d: 'M36 48 L86 44 L89 72 L34 76 Z', class: 'hc-set' }), road, s('path', { d: 'M26 18 H70 M26 26 H54', class: 'hc-line' })]),
     cell(2, [face('M60 22 L96 42 L60 62 L24 42 Z', 0.55), face('M24 42 L60 62 V100 L24 80 Z', 0.3), face('M96 42 L60 62 V100 L96 80 Z', 0.42)]),
-    cell(3, [tower(22, 40, 'a'), tower(49, 62, 'b'), tower(76, 50, 'c')]),
+    cell(3, [s('rect', { x: 28, y: 22, width: 64, height: 76, rx: 3, class: 'hc-set' }), s('rect', { x: 42, y: 34, width: 36, height: 64, rx: 2, class: 'hc-a' }), s('path', { d: 'M51 64 l7 7 l12 -14', class: 'hc-arrow', style: 'stroke:#fff;stroke-width:4' })]),
     cell(4, [s('rect', { x: 20, y: 34, width: 48, height: 52, rx: 3, class: 'hc-plan' }), s('path', { d: 'M20 56 H68 M44 34 V86', class: 'hc-line' }),
       s('path', { d: 'M82 50 L98 58 L82 66 L66 58 Z', class: 'hc-env', style: 'opacity:.55' }), s('path', { d: 'M66 58 L82 66 V96 L66 88 Z M98 58 L82 66 V96 L98 88 Z', class: 'hc-env', style: 'opacity:.35' })]),
   ];

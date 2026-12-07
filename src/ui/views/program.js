@@ -3,7 +3,8 @@
 // The store holds `program` (Program | null). null means the typical brief of the building type. Only valid values reach the store.
 import { h, icon, tagChip, fmt, announce } from '../dom.js';
 import { t, getLang } from '../i18n.js';
-import { CATALOGUE } from '../../engine/program/catalog.js';
+import { CATALOGUE, GROUPS } from '../../engine/program/catalog.js';
+import { askedGot } from './findings.js';
 import { MAX_SPACES, buildSpace, effective, validate, normalise, addCustom, switchType, parseFloors, formatFloors } from '../../engine/program/program.js';
 
 /** @typedef {import('../../engine/p3.d.ts').SpaceReq} SpaceReq */
@@ -79,16 +80,16 @@ export function editor(pre, custom, others, edit, floors) {
 export function mount(el, ctx) {
   const store = /** @type {any} */ (ctx.store);
   const S0 = () => store.get(), fl = () => S0().intent.floors;
-  const eff = () => effective(S0().program, S0().intent.type, fl());
+  const eff = () => S0().program ?? (S0().result?.ok && S0().result.program?.type === S0().intent.type ? S0().result.program : effective(null, S0().intent.type, fl())); // with no list of their own, the user sees the spaces the plan really holds
   /** @type {Map<string, string>} */ const local = new Map(); // "id|field" -> code (a typed value that was refused)
-  /** @type {Map<string, { sync: Function, sum: HTMLElement, title: HTMLElement|null }>} */ let rows = new Map();
+  /** @type {Map<string, { sync: Function, sum: HTMLElement, title: HTMLElement|null, st: HTMLElement }>} */ let rows = new Map();
   /** @type {Set<string>} */ const open = new Set();
-  let key = '', draftEd = /** @type {any} */ (null), draft = /** @type {any} */ (null), draftErr = /** @type {{ field: string, code: string }[]} */ ([]);
+  let vm = /** @type {any} */ (null), key = '', draftEd = /** @type {any} */ (null), draft = /** @type {any} */ (null), draftErr = /** @type {{ field: string, code: string }[]} */ ([]);
   const fresh = () => ({ id: 'custom-new', name: '', custom: true, qty: 1, areaM2: 20, shape: 'any', floors: { mode: 'one', list: [0] }, adjacent: [], daylight: false, frontage: false });
 
   const edit = (/** @type {string} */ id, /** @type {Partial<SpaceReq>} */ patch, /** @type {string[]} */ fields) => {
     const p = eff(), cand = normalise({ ...p, spaces: p.spaces.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
-    const errs = validate(cand, { floors: fl() }).filter((e) => e.id === id && fields.includes(e.field));
+    const errs = validate(cand, { floors: 45 }).filter((e) => e.id === id && fields.includes(e.field));
     for (const f of ['name', 'qty', 'areaM2', 'w', 'd', 'shape', 'floors', 'adjacent']) local.delete(id + '|' + f);
     errs.forEach((e) => local.set(id + '|' + e.field, e.code));
     if (errs.length) refresh(); else store.set({ program: cand });
@@ -109,16 +110,21 @@ export function mount(el, ctx) {
     const a = document.activeElement, aid = a?.id, ss = a instanceof HTMLInputElement && a.type === 'text' ? [a.selectionStart, a.selectionEnd] : null;
     rows = new Map(); list.replaceChildren();
     const row = (/** @type {SpaceReq} */ sp, /** @type {HTMLElement} */ head, /** @type {boolean} */ custom) => {
-      const ed = editor('pg-' + sp.id + '-', custom, others(sp.id), (patch, f) => edit(sp.id, patch, f), fl()), sum = h('summary', {});
+      const ed = editor('pg-' + sp.id + '-', custom, others(sp.id), (patch, f) => edit(sp.id, patch, f), () => 45), sum = h('summary', {});
       const d = h('details', { class: 'pg-sp', ontoggle: () => { if (d.open) open.add(sp.id); else open.delete(sp.id); } }, sum, ed.body); d.open = open.has(sp.id);
-      rows.set(sp.id, { sync: ed.sync, sum, title: custom ? head.querySelector('b') : null });
+      const st = h('span', { class: 'pg-state' }); head.append(st);
+      rows.set(sp.id, { sync: ed.sync, sum, title: custom ? head.querySelector('b') : null, st });
       return h('li', { class: 'pg-item' }, head, d);
     };
-    for (const c of CATALOGUE[p.type]) {
+    for (const g of GROUPS) {
+      const cs = CATALOGUE[p.type].filter((x) => x.group === g); if (!cs.length) continue;
+      list.append(h('li', { class: 'pg-group' }, h('h4', {}, t('gl.group.' + g))));
+      for (const c of cs) {
       const sp = p.spaces.find((s) => s.id === c.id && !s.custom);
       const cb = h('input', { type: 'checkbox', id: 'pg-' + c.id + '-on', checked: !!sp, disabled: !sp && p.spaces.length >= MAX_SPACES, onchange: () => toggle(c, cb.checked) });
-      const head = h('div', { class: 'pg-row' }, h('label', { for: cb.id }, cb, t(c.key)));
+      const head = h('div', { class: 'pg-row' }, h('label', { for: cb.id }, cb, h('span', {}, t(c.key), c.need ? h('small', { class: 'pg-need' }, t('g.need')) : null)));
       list.append(sp ? row(sp, head, false) : h('li', { class: 'pg-item' }, head));
+      }
     }
     const mine = p.spaces.filter((s) => s.custom);
     if (mine.length) list.append(h('li', {}, h('h4', {}, t('f28.custom.h'))));
@@ -130,11 +136,11 @@ export function mount(el, ctx) {
     draft = draft ?? fresh();
     const dEdit = (/** @type {Partial<SpaceReq>} */ patch, /** @type {string[]} */ fields) => {
       const cand = { ...draft, ...patch }, n = normalise({ ...p, spaces: [...p.spaces, cand] });
-      draft = n.spaces[n.spaces.length - 1]; draftErr = validate(n, { floors: fl() }).filter((e) => e.id === 'custom-new' && (fields.includes(e.field) || fields.includes('*'))); drawDraft();
+      draft = n.spaces[n.spaces.length - 1]; draftErr = validate(n, { floors: 45 }).filter((e) => e.id === 'custom-new' && (fields.includes(e.field) || fields.includes('*'))); drawDraft();
     };
-    draftEd = editor('pg-new-', true, others('custom-new'), dEdit, fl());
+    draftEd = editor('pg-new-', true, others('custom-new'), dEdit, () => 45);
     const addBtn = h('button', { type: 'button', class: 'btn primary', onclick: () => {
-      const n = normalise({ ...eff(), spaces: [...eff().spaces, draft] }), er = validate(n, { floors: fl() }).filter((e) => e.id === 'custom-new');
+      const n = normalise({ ...eff(), spaces: [...eff().spaces, draft] }), er = validate(n, { floors: 45 }).filter((e) => e.id === 'custom-new');
       if (er.length || eff().spaces.length >= MAX_SPACES) { draftErr = er.length ? er : [{ field: 'name', code: 'count' }]; drawDraft(); return; }
       const nm = draft.name; store.set({ program: addCustom(eff(), draft) }); draft = null; draftErr = []; announce(t('f28.added', { name: nm }));
     } }, t('f28.add.btn'));
@@ -144,13 +150,15 @@ export function mount(el, ctx) {
   const drawDraft = () => draftEd?.sync(draft, draftErr);
 
   function refresh() {
-    const st = S0(), p = eff(), all = validate(p, { floors: fl() });
+    const st = S0(), p = eff(), all = validate(p, { floors: 45 }), got = askedGot(vm?.opts?.[vm.best], st.result?.ok ? st.result.program : null);
     for (const sp of p.spaces) {
       const r = rows.get(sp.id); if (!r) continue;
       const mine = all.filter((e) => e.id === sp.id).map((e) => ({ field: e.field, code: e.code }));
       for (const [k, code] of local) if (k.startsWith(sp.id + '|')) mine.push({ field: k.slice(sp.id.length + 1), code });
       r.sum.textContent = /** @type {string} */ (r.sync(sp, mine));
       if (r.title) r.title.textContent = nameOf(sp) || '…';
+      const g = got.find((x) => x.id === sp.id); // FEAT-35: say at once whether the space is in the plan
+      r.st.className = 'pg-state' + (g ? (g.got >= g.asked ? ' ok' : ' bad') : ''); r.st.textContent = g ? (g.got >= g.asked ? t('g.in') : g.got ? t('g.part', { a: g.got, b: g.asked }) : t('g.out')) : '';
     }
     count.textContent = t('f28.count', { n: p.spaces.length, max: MAX_SPACES });
     reset.disabled = !st.program;
@@ -161,7 +169,8 @@ export function mount(el, ctx) {
       h('button', { type: 'button', class: 'btn sm', onclick: () => store.set({ program: { .../** @type {any} */ (st.program), type: st.intent.type } }) }, t('f28.banner.keep'))));
   }
 
-  return (/** @type {any} */ _st) => {
+  return (/** @type {any} */ _st, /** @type {any} */ c) => {
+    vm = c;
     const p = eff(), k = JSON.stringify([getLang(), p.type, p.spaces.map((s) => [s.id, s.custom ? s.name : ''])]);
     if (k !== key) { key = k; title.textContent = t('f28.title'); build(); }
     refresh();

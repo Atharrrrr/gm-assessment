@@ -23,7 +23,8 @@ export function demoPlot() {
 }
 
 export const initial = () => ({
-  step: 1, maxStep: 1, view: 'map', opt: 'A', floor: /** @type {number|null} */ (null), rot: 180,
+  step: 1, maxStep: 1, view: 'map', opt: 'A', optPicked: false, // optPicked: the user chose another shape; until then the proposed one shows
+  floor: /** @type {number|null} */ (null), rot: 180,
   site: false, query: '', pick: null,
   plot: demoPlot(), roadEdge: 0, roadConfirmed: false,
   roadWidth: 30, roadWidthEdited: false,
@@ -31,11 +32,12 @@ export const initial = () => ({
   zone: /** @type {string} */ ('auto'), bmaZone: '', // FEAT-17: the picker, and the supported zone found on the city map
   tool: /** @type {''|'draw'|'edit'} */ (''), draft: /** @type {any[]} */ ([]), plotError: '', undoN: 0, redoN: 0,
   env: { setbacks: true, roadPlane: true, highrise: true, far: true }, // display toggles only
-  intent: { type: 'condo', floors: 24, mix: { studio: 20, one: 50, two: 30 }, parking: 'basement', priority: 'area', nearStationM: /** @type {number|undefined} */ (undefined) },
+  intent: { type: 'condo', floors: 24, mix: { studio: 20, one: 50, two: 30 }, parking: 'basement', priority: 'area', nearStationM: /** @type {number|undefined} */ (undefined),
+    size: /** @type {'s'|'m'|'l'} */ ('m'), target: 0, podium: 1, slim: 0 }, // FEAT-34: unit size, homes or rooms wanted (0 = as many as fit), shop floors (mixed use), metres taken off every side
   result: /** @type {import('../engine/types').ComputeReply|null} */ (null),
   program: /** @type {import('../engine/p3').Program|null} */ (null), // FEAT-28: null = the typical spaces of the type
-  edits: /** @type {Record<string, Record<string, import('../engine/p3').Edit[]>>} */ ({}), // FEAT-30: room edits per design and floor (session only, not in the URL)
-  planEdit: { on: false, sel: /** @type {string|null} */ (null) },
+  edits: /** @type {Record<string, Record<string, import('../engine/p3').Edit[]>>} */ ({}), // FEAT-30: room edits per design and floor ; the worker lays the floors out with them
+  planEdit: { sel: /** @type {string|null} */ (null) },
   facade: /** @type {Partial<Record<'A'|'B'|'C', Partial<import('../engine/p3').Facade>>>} */ ({}), // FEAT-30: looks only, not in the URL
 });
 /** @typedef {ReturnType<typeof initial>} State */
@@ -52,7 +54,8 @@ export function toInputs(s) {
     zone: s.zone === 'auto' ? (s.bmaZone || 'ย.10') : s.zone,
     buildingType: /** @type {any} */ (i.type),
     bonus: {},
-    intent: { targetFloors: i.floors, unitMix: i.mix, parking: /** @type {any} */ (i.parking), ...(i.nearStationM !== undefined && { nearStationM: i.nearStationM }) },
+    intent: { targetFloors: i.floors, unitMix: i.mix, parking: /** @type {any} */ (i.parking), size: i.size, target: i.target, podium: i.podium, slim: i.slim, ...(i.nearStationM !== undefined && { nearStationM: i.nearStationM }) },
+    program: s.program, edits: s.edits, // FEAT-34 / FEAT-36
     assumptions: { f2f: 3, groundF2f: 4.5, parapet: 1.2, netToGross: 0.75, basementInFar: false },
     toggles: { setbacks: s.env.setbacks, plane: s.env.roadPlane, regime: s.env.highrise, far: s.env.far },
   });
@@ -71,7 +74,7 @@ export function fromHash(hash, intent = initial().intent) {
   if (st >= 1 && st <= 6) o.step = st;
   const v = p.get('view') ?? '';
   if (VIEWS.includes(v)) o.view = v; else if (o.step) o.view = o.step >= 3 ? '3d' : 'map';
-  if (OPTS.includes(p.get('opt') ?? '')) o.opt = /** @type {string} */ (p.get('opt'));
+  if (OPTS.includes(p.get('opt') ?? '')) { o.opt = /** @type {string} */ (p.get('opt')); o.optPicked = true; }
   const fl = p.get('floor');
   if (fl !== null && fl !== '' && Number.isFinite(+fl)) o.floor = Math.max(0, Math.trunc(+fl));
   const pts = (p.get('p') ?? '').split(';').map((s) => s.split(',').map((x) => (x.trim() === '' ? NaN : +x)));
@@ -92,20 +95,57 @@ export function fromHash(hash, intent = initial().intent) {
   if (pg) o.program = decode(pg);
   const t = p.get('t');
   if (t && TYPES.includes(t)) o.intent = { ...intent, type: t };
+  const g = goalsFrom(p.get('g'));
+  if (g) o.intent = { ...(o.intent ?? intent), ...g };
+  const ed = editsFrom(p.get('e'));
+  if (ed) o.edits = ed;
   return o;
+}
+
+/** FEAT-34: goals in the link: floors.size.target.podium.slim.studio.one.two */
+const goalsTo = (/** @type {State['intent']} */ i) => [i.floors, i.size, i.target, i.podium, i.slim, i.mix.studio, i.mix.one, i.mix.two].join('.');
+/** @param {string|null} g @returns {Partial<State['intent']>|null} */
+function goalsFrom(g) {
+  const m = /^(\d{1,2})\.([sml])\.(\d{1,5})\.(\d)\.(\d{1,2})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(g ?? '');
+  if (!m) return null;
+  const n = m.slice(1).map(Number), floors = n[0], podium = n[3], slim = n[4], [studio, one, two] = n.slice(5);
+  if (floors < 1 || floors > 45 || podium < 1 || podium > 5 || slim > 10 || studio + one + two !== 100) return null;
+  return { floors, size: /** @type {'s'} */ (m[2]), target: n[2], podium, slim, mix: { studio, one, two } };
+}
+
+/** FEAT-36: room edits in the link, as a JSON list of [design, floor, op, room, with or kind, metres or use, name]. @param {State['edits']} e */
+export const editsTo = (e) => JSON.stringify(Object.entries(e).flatMap(([d, fs]) => Object.entries(fs).flatMap(([f, l]) => l.map((/** @type {any} */ x) => [d, +f, x.op, x.id, x.with ?? x.kind ?? '', x.by ?? x.ref ?? '', x.name ?? '']))));
+const MAX_EDITS = 6000; // characters: a longer link breaks in some apps, so the edits then stay in this tab only
+/** Never throws; anything odd gives null. @param {string|null} str @returns {State['edits']|null} */
+export function editsFrom(str) {
+  if (!str || str.length > MAX_EDITS) return null;
+  try {
+    /** @type {State['edits']} */ const out = {};
+    for (const [d, f, op, id, a, b, name] of JSON.parse(str)) {
+      const txt = (/** @type {any} */ x) => typeof x === 'string' && x.length <= 60;
+      if (!OPTS.includes(d) || !Number.isInteger(f) || f < 0 || f > 60 || !txt(id) || !txt(a) || !txt(name)) return null;
+      const e = op === 'split' ? { op, id } : (op === 'merge' || op === 'swap') ? { op, id, with: a } : op === 'wall' && Number.isFinite(b) && Math.abs(b) <= 100 ? { op, id, with: a, by: b }
+        : op === 'use' && ['unit', 'space', 'free', 'service', 'lobby'].includes(a) && txt(b) ? { op, id, kind: a, ...(b ? { ref: b } : {}), ...(name ? { name } : {}) } : null;
+      if (!e) return null;
+      ((out[d] ??= {})[f] ??= []).push(/** @type {any} */ (e));
+    }
+    return out;
+  } catch { return null; }
 }
 
 /** @param {State} s */
 export function toHash(s) {
   const p = new URLSearchParams({ step: String(s.step), view: s.view });
-  if (s.step >= 5) { p.set('opt', s.opt); if (s.floor !== null) p.set('floor', String(s.floor)); }
+  if (s.step >= 5) { if (s.optPicked) p.set('opt', s.opt); if (s.floor !== null) p.set('floor', String(s.floor)); }
   p.set('p', s.plot.map((q) => `${q[0].toFixed(7)},${q[1].toFixed(7)}`).join(';'));
   p.set('r', String(s.roadEdge));
   if (s.roadWidthEdited) p.set('w', String(s.roadWidth));
   if (second(s) >= 0) { p.set('r2', String(s.roadEdge2)); if (s.roadWidth2Edited) p.set('w2', String(s.roadWidth2)); }
   if (s.zone !== 'auto') p.set('z', s.zone);
   p.set('t', s.intent.type);
+  { const g = goalsTo(s.intent); if (g !== goalsTo(initial().intent)) p.set('g', g); }
   if (s.program) p.set('pg', encode(s.program));
+  if (Object.keys(s.edits).length) { const e = editsTo(s.edits); if (e !== '[]' && e.length <= MAX_EDITS) p.set('e', e); }
   return '#' + p.toString().replace(/%2C/g, ',').replace(/%3B/g, ';');
 }
 
@@ -158,13 +198,15 @@ export function createStore(win = /** @type {any} */ (globalThis.window)) {
   state = { ...state, ...h0, site: (h0.step || 1) > 1, maxStep: h0.step || 1 };
   win?.addEventListener?.('hashchange', () => {
     // Change only what the hash holds. A plot equal to the current one (within 1e-6 degrees) is not replaced: no extra compute.
-    const o = fromHash(loc?.hash ?? '', state.intent), same = o.plot && o.plot.length === state.plot.length
+    const full = /[#&]p=/.test(loc?.hash ?? ''), d = initial().intent; // a full link with no goals means the default goals
+    const o = fromHash(loc?.hash ?? '', full && !/[#&]g=/.test(loc?.hash ?? '') ? { ...state.intent, floors: d.floors, size: d.size, target: d.target, podium: d.podium, slim: d.slim, mix: d.mix } : state.intent), same = o.plot && o.plot.length === state.plot.length
       && o.plot.every((q, i) => Math.abs(q[0] - state.plot[i][0]) < 1e-6 && Math.abs(q[1] - state.plot[i][1]) < 1e-6);
     if (same) delete o.plot;
     if (o.program && state.program && encode(o.program) === encode(state.program)) o.program = state.program; // same object: no recompute, and not reset below
-    if (o.intent && o.intent.type === state.intent.type) delete o.intent; // keep the same object: no false "recalculated"
+    if (o.intent && o.intent.type === state.intent.type && goalsTo(o.intent) === goalsTo(state.intent)) delete o.intent; // keep the same object: no false "recalculated"
+    if ((o.edits ? editsTo(o.edits) : '[]') === editsTo(state.edits) || (!o.edits && editsTo(state.edits).length > MAX_EDITS)) o.edits = state.edits;
     // A full link (with p) without r2, z or pg means no second road, the auto zone and the default programme.
-    set(/[#&]p=/.test(loc?.hash ?? '') ? { roadEdge2: -1, zone: 'auto', program: null, ...o } : o);
+    set(full ? { roadEdge2: -1, zone: 'auto', program: null, edits: {}, ...o } : o);
   });
   return api;
 }

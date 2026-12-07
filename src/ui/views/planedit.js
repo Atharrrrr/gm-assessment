@@ -1,189 +1,172 @@
 // @ts-check
-// FEAT-30 (part 2): edit the floor plan. Pure helpers first (tested without a DOM), then the controls on the plan canvas.
-// State: st.edits = { [design]: { [floor]: Edit[] } } and st.planEdit = { on, sel }. Every edit goes through the layout engine (applyEdits).
-import { h } from '../dom.js';
+// FEAT-30/36: edit the floor plan. Pure helpers first (tested without a DOM), then the controls on the plan canvas.
+// State: st.edits = { [design]: { [floor]: Edit[] } } and st.planEdit = { sel }. Every edit goes through the layout engine (applyEdits).
+import { h, announce, fmt } from '../dom.js';
 import { t } from '../i18n.js';
-import { announce } from '../dom.js';
-import { layoutFloor } from '../../engine/layout/index.js';
-import { planCtx, floorName } from '../render/plan2d.js';
+import { applyEdits, mergeable, pairOf } from '../../engine/layout/edits.js';
+import { unitsIn } from '../../engine/layout/index.js';
+import { CATALOGUE, GROUPS } from '../../engine/program/catalog.js';
+import { planCtx, floorName, roomName, zoomPlan } from '../render/plan2d.js';
 
 /** @typedef {import('../../engine/p3.d.ts').Edit} Edit */
 /** @typedef {import('../../engine/p3.d.ts').Room} Room */
-const STEP = 0.5, MIN = 1; // metres: arrow step, smallest side of a room
-
-/** Text key for an engine reason. @param {string} reason */
-export const reasonKey = (reason) => (/overlaps/.test(reason) ? 'pe.err.overlap' : /leaves the plate|empty/.test(reason) ? 'pe.err.out' : /core stays/.test(reason) ? 'pe.err.core' : /too narrow/.test(reason) ? 'pe.err.narrow' : 'pe.err.other');
+/** @typedef {import('../../engine/p3.d.ts').FloorLayout} FloorLayout */
+const STEP = 0.5; // metres per wall click
+/** The kinds of home, room, office or shop a room can become. */
+export const UNIT_KINDS = /** @type {Record<string, string[]>} */ ({ condo: ['studio', 'one', 'two'], mixed: ['studio', 'one', 'two', 'shop'], office: ['suite', 'shop'], hotel: ['room', 'ksuite', 'shop'], retail: ['shop'] });
 
 /**
- * Try one edit on top of the stored edits. A rejected edit changes nothing.
- * The same edit as the last one on the same room (move or resize) is merged into it, so one key press does not fill the undo list.
- * @param {any} opts layout inputs without edits @param {Edit[]} cur @param {Edit} e
- * @returns {{ ok: true, edits: Edit[], L: import('../../engine/p3.d.ts').FloorLayout } | { ok: false, reason: string, key: string }}
+ * Try one edit on the plan as it is now. A rejected edit changes nothing.
+ * Two moves of one wall become one edit, so a few clicks do not fill the undo list.
+ * @param {FloorLayout} L the plan with the edits `cur` @param {any} plate @param {any[]} specs @param {Edit[]} cur @param {Edit} e
+ * @returns {{ ok: true, edits: Edit[], L: FloorLayout } | { ok: false, key: string }}
  */
-export function tryEdit(opts, cur, e) {
-  const last = cur[cur.length - 1];
-  let base = cur, next = [...cur, e];
-  if (last && e.op === 'move' && last.op === 'move' && last.id === e.id) { base = cur.slice(0, -1); next = [...base, { op: 'move', id: e.id, dx: last.dx + e.dx, dy: last.dy + e.dy }]; }
-  else if (last && e.op === 'resize' && last.op === 'resize' && last.id === e.id) { base = cur.slice(0, -1); next = [...base, e]; }
-  const before = layoutFloor({ ...opts, edits: cur }), L = layoutFloor({ ...opts, edits: next });
-  if (!L.ok) return { ok: false, reason: L.reason || '', key: 'pe.err.other' };
-  if (L.reason && L.reason !== before.reason) return { ok: false, reason: L.reason, key: reasonKey(L.reason.slice((before.reason || '').length)) };
-  return { ok: true, edits: next, L };
+export function tryEdit(L, plate, specs, cur, e) {
+  const n = applyEdits(L, plate, [e], specs);
+  if (n.rejected) return { ok: false, key: 'pe.err.' + n.rejected[0].code };
+  const p = cur[cur.length - 1];
+  if (p && p.op === 'wall' && e.op === 'wall' && p.id === e.id && p.with === e.with) { const by = p.by + e.by; return { ok: true, edits: Math.abs(by) < 0.01 ? cur.slice(0, -1) : [...cur.slice(0, -1), { ...p, by }], L: n }; }
+  return { ok: true, edits: [...cur, e], L: n };
 }
 /** Undo takes the last edit off the list and keeps it for redo. @param {Edit[]} cur @param {Edit[]} redo */
 export const undo = (cur, redo) => (cur.length ? { edits: cur.slice(0, -1), redo: [...redo, cur[cur.length - 1]] } : { edits: cur, redo });
 /** @param {Edit[]} cur @param {Edit[]} redo */
 export const redoOne = (cur, redo) => (redo.length ? { edits: [...cur, redo[redo.length - 1]], redo: redo.slice(0, -1) } : { edits: cur, redo });
-const snap = (/** @type {number} */ v) => Math.round(v / STEP) * STEP;
-/** New rect after dragging a handle by (dx, dy). Handle names: n s e w ne nw se sw. @param {number[]} r @param {string} hd */
-export function dragRect(r, hd, dx, dy) {
-  let [x0, y0, x1, y1] = r;
-  if (hd.includes('w')) x0 = Math.min(snap(x0 + dx), x1 - MIN); if (hd.includes('e')) x1 = Math.max(snap(x1 + dx), x0 + MIN);
-  if (hd.includes('n')) y0 = Math.min(snap(y0 + dy), y1 - MIN); if (hd.includes('s')) y1 = Math.max(snap(y1 + dy), y0 + MIN);
-  return /** @type {[number, number, number, number]} */ ([x0, y0, x1, y1]);
+/** How far a drag from p to q (local metres) moves the wall: + makes `r` larger. @param {Room} r @param {Room} o @param {number[]} p @param {number[]} q */
+export function dragWall(r, o, p, q) {
+  const pr = pairOf(r, o); if (!pr || !r.fr) return 0;
+  const along = (q[0] - p[0]) * r.fr[2] + (q[1] - p[1]) * r.fr[3];
+  return Math.round((pr[0] === r ? along : -along) * 4) / 4;
 }
-/** The edit for an arrow key: move by 0.5 m, or with shift resize (right/left = width, down/up = depth). @param {Room} r @param {string} key @param {boolean} shift @returns {Edit|null} */
-export function keyEdit(r, key, shift) {
-  const d = /** @type {Record<string, [number, number]>} */ ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] })[key];
-  if (!d) return null;
-  if (!shift) return { op: 'move', id: r.id, dx: d[0] * STEP, dy: d[1] * STEP };
-  const [x0, y0, x1, y1] = r.rect, nx = x1 + d[0] * STEP, ny = y1 + d[1] * STEP;
-  return nx - x0 < MIN || ny - y0 < MIN ? null : { op: 'resize', id: r.id, rect: [x0, y0, nx, ny] };
-}
-/** Find a free place for a new room w x d: a grid scan over the plate box, nearest to the plate middle first. Returns a rect or null. @param {any} opts @param {Edit[]} cur @param {number} w @param {number} d */
-export function freeSpot(opts, cur, w, d) {
-  const L = layoutFloor({ ...opts, edits: cur }), ring = /** @type {number[][]} */ (opts.plate[0][0]);
-  const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  /** @type {[number, number][]} */ const pts = [];
-  for (let x = x0; x + w <= x1 + 1e-6; x += 1) for (let y = y0; y + d <= y1 + 1e-6; y += 1) pts.push([x, y]);
-  pts.sort((a, b) => Math.hypot(a[0] + w / 2 - cx, a[1] + d / 2 - cy) - Math.hypot(b[0] + w / 2 - cx, b[1] + d / 2 - cy));
-  const free = (/** @type {number[]} */ r) => L.rooms.every((o) => o.rect[2] <= r[0] || r[2] <= o.rect[0] || o.rect[3] <= r[1] || r[3] <= o.rect[1]);
-  let tries = 0;
-  for (const [x, y] of pts) {
-    const r = [x, y, x + w, y + d];
-    if (!free(r) || tries++ > 12) continue;
-    const e = { op: /** @type {'add'} */ ('add'), room: { id: '_probe', kind: /** @type {'space'} */ ('space'), rect: /** @type {[number, number, number, number]} */ (r) } };
-    if (tryEdit(opts, cur, e).ok) return /** @type {[number, number, number, number]} */ (r);
-  }
-  return null;
-}
-/** A free id for an added room. Programme spaces keep their base id so the adjacency score counts them. @param {Room[]} rooms @param {string} ref */
-export function newId(rooms, ref) { let n = 100; while (rooms.some((r) => r.id === `${ref}#${n}`)) n++; return `${ref}#${n}`; }
+/** The value of the "use this room as" list for a room. @param {Room} r */
+export const useValue = (r) => (r.name ? 'own' : r.kind === 'unit' || r.kind === 'space' ? r.kind + ':' + r.ref : r.kind);
 
 /** Mount the edit controls. Returns the element for the canvas and a sync function to call after every plan render.
- * @param {{ get(): any, set(p: any): void }} S @param {SVGSVGElement|SVGElement} svg */
-export function mountPlanEdit(S, svg) {
+ * @param {{ get(): any, set(p: any): void }} S @param {SVGElement} svg @param {(preview?: Edit) => void} redraw draw the plan again (with one more edit on trial) */
+export function mountPlanEdit(S, svg, redraw) {
   /** @type {Map<string, Edit[]>} */ const redo = new Map();
-  let msg = '', drag = /** @type {null|{ id: string, hd: string, p0: [number, number], r0: number[], ghost: SVGElement|null, moved: boolean }} */ (null);
+  let msg = '', own = false;
   const key = () => { const c = planCtx(); return c ? c.design + '|' + c.floor : ''; };
-  const ui = () => S.get().planEdit || { on: false, sel: null };
-  const setUi = (/** @type {any} */ p) => S.set({ planEdit: { ...ui(), ...p } });
+  const selId = () => S.get().planEdit?.sel ?? null;
+  const pickRoom = (/** @type {string|null} */ id) => { own = false; msg = ''; S.set({ planEdit: { sel: id } }); };
   const say = (/** @type {string} */ m) => { msg = m; status.textContent = m; if (m) announce(m); };
-  const putEdits = (/** @type {Edit[]} */ list) => { const c = planCtx(); if (!c) return; const all = S.get().edits || {}; const d = { ...(all[c.design] || {}) }; if (list.length) d[c.floor] = list; else delete d[c.floor]; S.set({ edits: { ...all, [c.design]: d } }); };
-  /** Run one edit through the engine; show why when it is rejected. @param {Edit} e */
-  const commit = (e) => {
+  const sel = () => { const c = planCtx(), id = selId(); return c && id ? c.L.rooms.find((r) => r.id === id) ?? null : null; };
+  const putEdits = (/** @type {Edit[]} */ list) => { const c = planCtx(); if (!c) return; const all = S.get().edits || {}, d = { ...(all[c.design] || {}) }; if (list.length) d[c.floor] = list; else delete d[c.floor]; S.set({ edits: { ...all, [c.design]: d } }); };
+  /** Run one edit through the engine; say why when it is rejected. @param {Edit} e @param {FloorLayout} [L] */
+  const commit = (e, L) => {
     const c = planCtx(); if (!c) return false;
-    const r = tryEdit(c.opts, c.edits, e);
+    const r = tryEdit(L ?? c.L, c.plate, c.specs, c.edits, e);
     if (!r.ok) { say(t(r.key)); return false; }
-    redo.set(key(), []); say(''); putEdits(r.edits); return true;
+    redo.set(key(), []); own = false; say(''); putEdits(r.edits); return true;
   };
-  const sel = () => { const c = planCtx(), id = ui().sel; return c && id ? c.L.rooms.find((r) => r.id === id) || null : null; };
+  function doUndo() { const c = planCtx(); if (!c) return; const r = undo(c.edits, redo.get(key()) || []); redo.set(key(), r.redo); say(''); putEdits(r.edits); }
+  function doRedo() { const c = planCtx(); if (!c) return; const r = redoOne(c.edits, redo.get(key()) || []); redo.set(key(), r.redo); say(''); putEdits(r.edits); }
+  const zoomBy = (/** @type {number} */ f, dx = 0, dy = 0) => { zoomPlan(svg, f, dx, dy); redraw(); };
 
-  // controls
-  const status = h('p', { class: 'pe-status', role: 'status' });
-  const toggle = h('button', { type: 'button', class: 'btn sm', 'aria-pressed': 'false', onclick: () => { setUi({ on: !ui().on, sel: null }); say(''); } }, t('pe.edit'));
-  const pick = h('select', { 'aria-label': t('pe.room'), onchange: (/** @type {Event} */ ev) => setUi({ sel: /** @type {HTMLSelectElement} */ (ev.target).value || null }) });
-  const num = (/** @type {string} */ label) => { const i = h('input', { type: 'number', min: '1', step: '0.5', inputmode: 'decimal', 'aria-label': label }); return i; };
-  const wIn = num(t('pe.w')), dIn = num(t('pe.d'));
-  const setSize = h('button', { type: 'button', class: 'btn sm', onclick: () => { const r = sel(); const w = +wIn.value, d = +dIn.value; if (r && w >= MIN && d >= MIN) commit({ op: 'resize', id: r.id, rect: [r.rect[0], r.rect[1], r.rect[0] + w, r.rect[1] + d] }); } }, t('pe.set'));
-  const del = h('button', { type: 'button', class: 'btn sm', onclick: () => { const r = sel(); if (r && commit({ op: 'remove', id: r.id })) setUi({ sel: null }); } }, t('pe.del'));
-  const bUndo = h('button', { type: 'button', class: 'btn sm', onclick: () => doUndo() }, t('pe.undo')), bRedo = h('button', { type: 'button', class: 'btn sm', onclick: () => doRedo() }, t('pe.redo'));
-  const bReset = h('button', { type: 'button', class: 'btn sm', onclick: () => { redo.set(key(), []); putEdits([]); setUi({ sel: null }); say(''); } }, t('pe.reset'));
-  const addPick = h('select', { 'aria-label': t('pe.addFrom') }), cName = h('input', { type: 'text', maxlength: '40', 'aria-label': t('pe.custom'), placeholder: t('pe.custom') }), cArea = num(t('pe.area'));
-  cArea.value = '40'; cArea.min = '4';
-  const add = h('button', { type: 'button', class: 'btn sm', onclick: () => doAdd() }, t('pe.add'));
-  const note = h('p', { class: 'pe-note' });
-  const panel = h('div', { class: 'pe-panel' }, h('p', { class: 'pe-hint' }, t('pe.hint')), note,
-    h('div', { class: 'pe-row' }, h('label', {}, t('pe.room'), pick), h('label', {}, t('pe.w'), wIn), h('label', {}, t('pe.d'), dIn), setSize, del),
-    h('div', { class: 'pe-row' }, bUndo, bRedo, bReset),
-    h('div', { class: 'pe-row' }, h('label', {}, t('pe.addFrom'), addPick), h('label', {}, t('pe.custom'), cName), h('label', {}, t('pe.area'), cArea), add), status);
-  const el = h('div', { class: 'planedit', role: 'group', 'aria-label': t('pe.edit') }, toggle, panel);
+  /* the panel */
+  const btn = (/** @type {string} */ k, /** @type {() => void} */ fn, cls = 'btn sm') => h('button', { type: 'button', class: cls, onclick: fn }, t(k));
+  const status = h('p', { class: 'pe-status', role: 'status' }), head = h('div', { class: 'pe-head' }), totals = h('ul', { class: 'pe-tot' }), room = h('div', { class: 'pe-room' });
+  const pick = h('select', { 'aria-label': t('pe.room'), onchange: (/** @type {any} */ ev) => pickRoom(ev.target.value || null) });
+  const bUndo = btn('pe.undo', doUndo), bRedo = btn('pe.redo', doRedo), bReset = btn('pe.reset', () => { redo.set(key(), []); pickRoom(null); putEdits([]); });
+  const panel = h('div', { class: 'pe-panel' }, head, h('label', {}, t('pe.room'), pick), room, totals, h('div', { class: 'pe-row' }, bUndo, bRedo, bReset), status);
+  const z = (/** @type {string} */ txt, /** @type {string} */ k, /** @type {() => void} */ fn) => h('button', { type: 'button', class: 'btn sm', 'aria-label': t(k), title: t(k), onclick: fn }, txt);
+  const zoomBar = h('div', { class: 'pe-zoom', role: 'group', 'aria-label': t('pe.zoom') }, z('+', 'pe.zin', () => zoomBy(1.5)), z('−', 'pe.zout', () => zoomBy(1 / 1.5)), z('⤢', 'pe.zfit', () => zoomBy(0)));
+  const el = h('div', { class: 'planedit', role: 'group', 'aria-label': t('pe.title') }, panel, zoomBar);
   el.hidden = true;
 
-  function doUndo() { const c = planCtx(); if (!c) return; const r = undo(c.edits, redo.get(key()) || []); redo.set(key(), r.redo); putEdits(r.edits); say(''); }
-  function doRedo() { const c = planCtx(); if (!c) return; const r = redoOne(c.edits, redo.get(key()) || []); redo.set(key(), r.redo); putEdits(r.edits); say(''); }
-  function doAdd() {
-    const c = planCtx(); if (!c) return;
-    const v = addPick.value, sp = c.opts.program.spaces.find((/** @type {any} */ x) => x.id === v), name = cName.value.trim();
-    const a = sp && !name ? sp.areaM2 : +cArea.value, ref = sp && !name ? sp.id : name || t('pe.custom');
-    if (!(a >= 4)) return say(t('pe.err.other'));
-    const w = Math.round(Math.sqrt(a * 1.5) * 2) / 2 || 2, d = Math.max(MIN, Math.round(a / w * 2) / 2), spot = freeSpot(c.opts, c.edits, w, d);
-    if (!spot) return say(t('pe.err.nospace'));
-    const id = sp && !name ? newId(c.L.rooms, ref) : 'add#' + newId(c.L.rooms, 'x').split('#')[1];
-    if (commit({ op: 'add', room: { id, kind: 'space', ref, rect: spot } })) setUi({ sel: id });
+  /** The controls of the picked room. @param {any} c @param {Room} r @param {string} type */
+  function roomControls(c, r, type) {
+    if (['core', 'corridor'].includes(r.kind)) return [h('p', { class: 'pe-hint' }, t(r.kind === 'core' ? 'pe.fixed.core' : 'pe.fixed.corr'))];
+    const g = (/** @type {string} */ label, /** @type {any[]} */ os) => h('optgroup', { label }, os), opt = (/** @type {string} */ v, /** @type {string} */ x) => h('option', { value: v }, x);
+    const cat = CATALOGUE[/** @type {'condo'} */ (type)] ?? [], cur = useValue(r), mine = c.specs.filter((/** @type {any} */ s) => s.custom);
+    const use = h('select', { 'aria-label': t('pe.use'), onchange: (/** @type {any} */ ev) => {
+      const v = ev.target.value, [k, ref] = v.split(':');
+      if (v === 'own') { own = true; draw(); /** @type {HTMLElement|null} */ (room.querySelector('input'))?.focus(); return; }
+      commit({ op: 'use', id: r.id, kind: k, ...(ref ? { ref } : {}) });
+    } }, g(t('layout.w.' + type), UNIT_KINDS[type].map((k) => opt('unit:' + k, t('unit.' + k)))),
+      ...GROUPS.map((x) => { const l = cat.filter((e) => e.group === x); return l.length ? g(t('gl.group.' + x), l.map((e) => opt('space:' + e.id, t(e.key)))) : null; }),
+      mine.length ? g(t('pe.mine'), mine.map((/** @type {any} */ s) => opt('space:' + s.id, s.name))) : null,
+      g(t('pe.other'), [opt('service', t('f36.store')), opt('free', t('f36.free')), opt('own', t('pe.own'))]));
+    if (![...use.options].some((o) => o.value === cur)) use.prepend(opt(cur, roomName(r, c.names)));
+    use.value = own ? 'own' : cur;
+    const name = h('input', { type: 'text', maxlength: '40', value: r.name ?? '', placeholder: t('pe.own.ph'), 'aria-label': t('pe.own.ph') });
+    const saveName = () => { const v = name.value.trim(); if (v) commit({ op: 'use', id: r.id, kind: 'space', ref: 'own', name: v }); };
+    const lab = (/** @type {Room} */ o) => `${roomName(o, c.names)} · ${Math.round(o.area)} m²`;
+    /** Pick another room, then one button. */
+    const withPick = (/** @type {string} */ k, /** @type {Room[]} */ list, /** @type {(o: Room) => void} */ fn) => {
+      if (!list.length) return null;
+      const s = h('select', { 'aria-label': t(k) }, list.map((o) => opt(o.id, lab(o))));
+      return h('div', { class: 'pe-row' }, h('label', { class: 'grow' }, t(k), s), h('button', { type: 'button', class: 'btn sm', onclick: () => { const o = list.find((x) => x.id === s.value); if (o) fn(o); } }, t(k + '.b')));
+    };
+    const live = c.L.rooms.filter((/** @type {Room} */ o) => o.id !== r.id && !['core', 'corridor'].includes(o.kind));
+    const small = (/** @type {string} */ k, /** @type {string} */ txt, /** @type {Room} */ o, /** @type {number} */ by) => h('button', { type: 'button', class: 'btn sm', 'aria-label': t(k), title: t(k), onclick: () => commit({ op: 'wall', id: r.id, with: o.id, by }) }, txt);
+    return [h('label', {}, t('pe.use'), use),
+      own || r.name ? h('div', { class: 'pe-row' }, name, h('button', { type: 'button', class: 'btn sm', onclick: saveName }, t('pe.save'))) : null,
+      ...live.filter((/** @type {Room} */ o) => pairOf(r, o)).map((/** @type {Room} */ o) => h('div', { class: 'pe-row pe-wall' }, h('span', { class: 'grow' }, t('pe.wall', { name: roomName(o, c.names) })), small('pe.smaller', '−', o, -STEP), small('pe.larger', '+', o, STEP))),
+      h('div', { class: 'pe-row' }, btn('pe.split', () => commit({ op: 'split', id: r.id }))),
+      withPick('pe.join', mergeable(c.L.rooms, r), (o) => commit({ op: 'merge', id: r.id, with: o.id })),
+      withPick('pe.swap', live.filter((/** @type {Room} */ o) => useValue(o) !== cur), (o) => commit({ op: 'swap', id: r.id, with: o.id }))];
   }
 
-  // pointer and keyboard on the plan
-  const at = (/** @type {PointerEvent} */ ev) => { const m = /** @type {SVGGraphicsElement} */ (svg).getScreenCTM(); if (!m) return /** @type {[number, number]} */ ([0, 0]); const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse()); return /** @type {[number, number]} */ ([p.x, p.y]); };
+  /* pointer and keyboard on the plan: click = pick, round handle = move a wall, drag = move the view, wheel = zoom */
+  const at = (/** @type {PointerEvent} */ ev) => { const m = /** @type {SVGGraphicsElement} */ (svg).getScreenCTM(); if (!m) return [0, 0]; const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse()); return [p.x, p.y]; };
+  /** @type {null | { wall: string|null, room: string|null, x: number, y: number, p: number[], L: FloorLayout, last: Edit|null, moved: boolean }} */ let drag = null;
   svg.addEventListener('pointerdown', (/** @type {any} */ ev) => {
-    if (!ui().on) return;
-    const c = planCtx(), tg = /** @type {Element} */ (ev.target), hd = tg.closest?.('[data-h]')?.getAttribute('data-h'), rm = tg.closest?.('[data-room]')?.getAttribute('data-room');
-    if (!c) return;
-    const id = hd ? ui().sel : rm;
-    if (!id) { setUi({ sel: null }); return; }
-    const r = c.L.rooms.find((x) => x.id === id); if (!r) return;
-    drag = { id, hd: hd || 'move', p0: at(ev), r0: r.rect, ghost: null, moved: false };
-    /** @type {any} */ (svg).setPointerCapture?.(ev.pointerId);
-    if (ui().sel !== id) setUi({ sel: id });
-    ev.preventDefault();
+    const c = planCtx(); if (!c || ev.button) return;
+    const tg = /** @type {Element} */ (ev.target), id = (/** @type {string} */ k) => tg.closest?.(`[data-${k}]`)?.getAttribute('data-' + k) ?? null, wall = id('wall');
+    drag = { wall, room: id('room'), x: ev.clientX, y: ev.clientY, p: c.toLocal(at(ev)), L: c.L, last: null, moved: false };
+    if (wall) svg.setPointerCapture(ev.pointerId);
   });
   svg.addEventListener('pointermove', (/** @type {any} */ ev) => {
-    if (!drag) return;
-    const p = at(ev), dx = p[0] - drag.p0[0], dy = p[1] - drag.p0[1];
-    if (!drag.moved && Math.hypot(dx, dy) < 0.3) return;
-    drag.moved = true;
-    const r = drag.hd === 'move' ? [drag.r0[0] + snap(dx), drag.r0[1] + snap(dy), drag.r0[2] + snap(dx), drag.r0[3] + snap(dy)] : dragRect(drag.r0, drag.hd, dx, dy);
-    if (!drag.ghost) { drag.ghost = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); drag.ghost.setAttribute('class', 'plan-ghost'); drag.ghost.setAttribute('pointer-events', 'none'); svg.append(drag.ghost); }
-    drag.ghost.setAttribute('x', String(r[0])); drag.ghost.setAttribute('y', String(r[1])); drag.ghost.setAttribute('width', String(r[2] - r[0])); drag.ghost.setAttribute('height', String(r[3] - r[1]));
+    const c = planCtx(), d = drag; if (!d || !c) return;
+    const dx = ev.clientX - d.x, dy = ev.clientY - d.y;
+    if (!d.moved) { if (Math.hypot(dx, dy) < 5) return; d.moved = true; svg.setPointerCapture(ev.pointerId); }
+    if (d.wall) {
+      const r = d.L.rooms.find((x) => x.id === selId()), o = d.L.rooms.find((x) => x.id === d.wall); if (!r || !o) return;
+      const e = /** @type {Edit} */ ({ op: 'wall', id: r.id, with: o.id, by: dragWall(r, o, d.p, c.toLocal(at(ev))) });
+      if (!applyEdits(d.L, c.plate, [e], c.specs).rejected) { d.last = e; redraw(e); }
+    } else { zoomPlan(svg, 1, -dx / (svg.clientWidth || 1), -dy / (svg.clientHeight || 1)); d.x = ev.clientX; d.y = ev.clientY; }
   });
-  const end = (/** @type {PointerEvent} */ ev, /** @type {boolean} */ ok) => {
-    if (!drag) return;
-    const d = drag; drag = null; d.ghost?.remove();
-    if (!ok || !d.moved) return;
-    const p = at(ev), dx = p[0] - d.p0[0], dy = p[1] - d.p0[1];
-    if (d.hd === 'move') commit({ op: 'move', id: d.id, dx: snap(dx), dy: snap(dy) }); else commit({ op: 'resize', id: d.id, rect: dragRect(d.r0, d.hd, dx, dy) });
-  };
-  svg.addEventListener('pointerup', (/** @type {any} */ ev) => end(ev, true));
-  svg.addEventListener('pointercancel', (/** @type {any} */ ev) => end(ev, false));
-  svg.addEventListener('keydown', (/** @type {any} */ ev) => {
-    if (!ui().on) return;
-    const k = /** @type {KeyboardEvent} */ (ev);
-    if (k.key === 'Escape') { setUi({ on: false, sel: null }); k.preventDefault(); return; }
-    if ((k.ctrlKey || k.metaKey) && k.key.toLowerCase() === 'z') { k.shiftKey ? doRedo() : doUndo(); k.preventDefault(); return; }
-    if ((k.ctrlKey || k.metaKey) && k.key.toLowerCase() === 'y') { doRedo(); k.preventDefault(); return; }
-    const r = sel(); if (!r) return;
-    if (k.key === 'Delete' || k.key === 'Backspace') { if (commit({ op: 'remove', id: r.id })) setUi({ sel: null }); k.preventDefault(); return; }
-    const e = keyEdit(r, k.key, k.shiftKey); if (e) { commit(e); k.preventDefault(); }
+  svg.addEventListener('pointerup', () => {
+    const d = drag; drag = null; if (!d) return;
+    if (d.wall) { if (!(d.last?.op === 'wall' && d.last.by) || !commit(d.last, d.L)) redraw(); } else if (!d.moved) pickRoom(d.room && d.room !== selId() ? d.room : null);
+  });
+  svg.addEventListener('pointercancel', () => { const d = drag; drag = null; if (d?.wall) redraw(); });
+  svg.addEventListener('wheel', (/** @type {any} */ ev) => {
+    if (!planCtx()) return;
+    ev.preventDefault(); const f = ev.deltaY < 0 ? 1.2 : 1 / 1.2, b = svg.getBoundingClientRect();
+    zoomBy(f, ((ev.clientX - b.left) / b.width - 0.5) * (f - 1), ((ev.clientY - b.top) / b.height - 0.5) * (f - 1));
+  }, { passive: false });
+  svg.setAttribute('tabindex', '0');
+  svg.addEventListener('keydown', (/** @type {any} */ k) => {
+    const mod = k.ctrlKey || k.metaKey, q = k.key.toLowerCase();
+    if (k.key === 'Escape') pickRoom(null); else if (mod && q === 'z') { if (k.shiftKey) doRedo(); else doUndo(); } else if (mod && q === 'y') doRedo();
+    else if (mod) return; else if (q === '+' || q === '=') zoomBy(1.5); else if (q === '-') zoomBy(1 / 1.5); else if (q === '0') zoomBy(0); else return;
+    k.preventDefault();
   });
 
-  /** Call after every plan render. @param {any} st */
-  function sync(st) {
-    const c = planCtx(), on = !!(st.planEdit && st.planEdit.on), show = st.view === 'plan' && !!c;
-    el.hidden = !show; if (!show) return;
-    toggle.setAttribute('aria-pressed', String(on)); toggle.textContent = on ? t('pe.done') : t('pe.edit');
-    svg.classList.toggle('plan-editing', on); if (on) svg.setAttribute('tabindex', '0');
-    panel.hidden = !on; if (!on || !c) return;
-    const rooms = c.L.rooms, lab = (/** @type {Room} */ r) => (r.kind === 'unit' ? t('unit.' + r.ref) : r.kind === 'space' ? c.names[r.ref || ''] || r.ref : r.kind === 'corridor' ? t('plan.corr18') : r.kind === 'lobby' ? t('plan.lobby') : r.id === 'core' ? t('plan.core') : t('plan.stair')) + ' · ' + Math.round(r.area) + ' m²';
-    const k = rooms.map((r) => r.id + r.area.toFixed(1)).join();
-    if (pick.dataset.k !== k) { pick.dataset.k = k; pick.replaceChildren(h('option', { value: '' }, t('pe.none')), ...rooms.map((r) => h('option', { value: r.id }, lab(r)))); }
-    const r = sel(); pick.value = r ? r.id : '';
-    if (r) { const act = document.activeElement; if (act !== wIn) wIn.value = String(+(r.rect[2] - r.rect[0]).toFixed(1)); if (act !== dIn) dIn.value = String(+(r.rect[3] - r.rect[1]).toFixed(1)); }
-    [wIn, dIn, setSize, del].forEach((x) => { /** @type {any} */ (x).disabled = !r; });
-    const ak = c.opts.program.spaces.map((/** @type {any} */ x) => x.id).join();
-    if (addPick.dataset.k !== ak) { addPick.dataset.k = ak; addPick.replaceChildren(h('option', { value: '' }, '–'), ...c.opts.program.spaces.map((/** @type {any} */ x) => h('option', { value: x.id }, (x.custom ? x.name : t(x.name)) + ' · ' + x.areaM2 + ' m²'))); }
+  let shown = /** @type {any} */ (null);
+  /** Fill the room controls again when the room or the plan changed. */
+  function draw() {
+    const c = planCtx(); if (!c || !shown) return;
+    const r = sel(), rk = (r ? r.id + r.area.toFixed(1) + useValue(r) + (r.name ?? '') + own : '') + pick.dataset.k + key() + shown.intent.type;
+    if (room.dataset.k === rk) return;
+    room.dataset.k = rk; room.replaceChildren(...(r ? roomControls(c, r, shown.intent.type).filter(Boolean) : [h('p', { class: 'pe-hint' }, t('pe.hint'))]));
+  }
+  /** Call after every plan render. @param {any} st @param {any} o the design shown */
+  function sync(st, o) {
+    const c = planCtx(); shown = st;
+    el.hidden = st.view !== 'plan' || !c; if (el.hidden || !c) return;
+    const rooms = c.L.rooms, k = rooms.map((r) => r.id + r.area.toFixed(1) + r.ref + (r.name ?? '')).join();
+    if (pick.dataset.k !== k) { pick.dataset.k = k; pick.replaceChildren(h('option', { value: '' }, t('pe.none')), ...rooms.filter((r) => r.kind !== 'corridor').map((r) => h('option', { value: r.id }, `${roomName(r, c.names)} · ${Math.round(r.area)} m²`))); }
+    const r = sel(); pick.value = r && r.kind !== 'corridor' ? r.id : ''; el.classList.toggle('has-room', !!r);
+    draw();
+    const lv = c.rows[c.idx], hk = key() + lv?.short;
+    if (head.dataset.k !== hk) { head.dataset.k = hk; head.replaceChildren(h('b', {}, t('pe.title')), h('span', { class: 'pe-note' }, t(lv && lv.floors > 1 ? 'pe.applies.many' : 'pe.applies', { f: lv?.short ?? floorName(c.floor), n: lv?.floors ?? 1 }))); }
+    const un = rooms.filter((x) => x.kind === 'unit').length, all = o?.layout ? unitsIn(o.layout).length : 0, sc = c.L.score, w = t('layout.w.' + st.intent.type);
+    totals.replaceChildren(...[un ? t('pe.tot.floor', { w, x: fmt(un) }) : '', all ? t('pe.tot.all', { w, x: fmt(all) }) : '', t('pe.tot.use', { p: fmt(100 * sc.efficiency) }), t('pe.tot.day', { p: fmt(sc.daylitPct) })].filter(Boolean).map((x) => h('li', {}, x)));
     bUndo.disabled = !c.edits.length; bRedo.disabled = !(redo.get(key()) || []).length; bReset.disabled = !c.edits.length;
-    const row = c.rows[c.idx]; note.textContent = t('pe.applies', { f: row ? row.short : floorName(c.floor) });
-    status.textContent = msg || (c.L.reason ? t('pe.stale') : '');
+    status.textContent = msg || (c.L.rejected ? t('pe.stale') : '');
   }
   return { el, sync };
 }

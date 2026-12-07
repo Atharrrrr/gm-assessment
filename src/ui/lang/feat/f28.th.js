@@ -81,4 +81,9 @@ export default {
   "f28.sp.food": "ศูนย์อาหาร",
   "f28.sp.anchor": "ร้านค้าหลัก",
   "f28.sp.loading": "ช่องขนถ่ายสินค้า",
+  // FEAT-34: more spaces
+  'f28.sp.security': 'ห้องรักษาความปลอดภัย', 'f28.sp.lounge': 'เลานจ์', 'f28.sp.sauna': 'ซาวน่าและห้องอบไอน้ำ', 'f28.sp.cinema': 'ห้องชมภาพยนตร์', 'f28.sp.games': 'ห้องเกม', 'f28.sp.party': 'ห้องจัดเลี้ยง', 'f28.sp.pet': 'ห้องสัตว์เลี้ยง', 'f28.sp.library': 'ห้องสมุด',
+  'f28.sp.minimart': 'มินิมาร์ท', 'f28.sp.plant': 'ห้องเครื่อง', 'f28.sp.showers': 'ห้องอาบน้ำและล็อกเกอร์', 'f28.sp.nursing': 'ห้องให้นมบุตร', 'f28.sp.prayer': 'ห้องละหมาด', 'f28.sp.conference': 'ห้องประชุมใหญ่', 'f28.sp.training': 'ห้องอบรม', 'f28.sp.event': 'ห้องจัดงาน',
+  'f28.sp.canteen': 'โรงอาหาร', 'f28.sp.luggage': 'ห้องเก็บกระเป๋า', 'f28.sp.giftshop': 'ร้านของที่ระลึก', 'f28.sp.bar': 'บาร์', 'f28.sp.skybar': 'สกายบาร์', 'f28.sp.prefunction': 'โถงหน้าห้องบอลรูม', 'f28.sp.business': 'ศูนย์ธุรกิจ', 'f28.sp.staff': 'ห้องพนักงาน',
+  'f28.sp.linen': 'ห้องเก็บผ้า', 'f28.sp.grocer': 'ซูเปอร์มาร์เก็ต', 'f28.sp.cinemas': 'โรงภาพยนตร์', 'f28.sp.bank': 'ธนาคาร', 'f28.sp.clinic': 'คลินิก', 'f28.sp.salon': 'ร้านเสริมสวย', 'f28.sp.store': 'ห้องเก็บของ',
 };

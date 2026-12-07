@@ -81,4 +81,9 @@ export default {
   "f28.sp.food": "Food court",
   "f28.sp.anchor": "Anchor store",
   "f28.sp.loading": "Loading bay",
+  // FEAT-34: more spaces
+  'f28.sp.security': 'Security room', 'f28.sp.lounge': 'Lounge', 'f28.sp.sauna': 'Sauna and steam room', 'f28.sp.cinema': 'Home cinema', 'f28.sp.games': 'Games room', 'f28.sp.party': 'Party room', 'f28.sp.pet': 'Pet room', 'f28.sp.library': 'Library',
+  'f28.sp.minimart': 'Minimart', 'f28.sp.plant': 'Machine room', 'f28.sp.showers': 'Showers and lockers', 'f28.sp.nursing': 'Nursing room', 'f28.sp.prayer': 'Prayer room', 'f28.sp.conference': 'Conference room', 'f28.sp.training': 'Training room', 'f28.sp.event': 'Event hall',
+  'f28.sp.canteen': 'Canteen', 'f28.sp.luggage': 'Luggage room', 'f28.sp.giftshop': 'Gift shop', 'f28.sp.bar': 'Bar', 'f28.sp.skybar': 'Sky bar', 'f28.sp.prefunction': 'Ballroom foyer', 'f28.sp.business': 'Business centre', 'f28.sp.staff': 'Staff rooms',
+  'f28.sp.linen': 'Linen store', 'f28.sp.grocer': 'Supermarket', 'f28.sp.cinemas': 'Cinema', 'f28.sp.bank': 'Bank', 'f28.sp.clinic': 'Clinic', 'f28.sp.salon': 'Hair and beauty', 'f28.sp.store': 'Storage',
 };

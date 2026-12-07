@@ -61,8 +61,8 @@ function option(d, type, A, ntg) {
     poly: plate(x.from), polys: masses(x.from), z0: x.z0, z1: x.z1, total: x.total, typical: false, parking: false }));
   const mostFloors = rows.filter((x) => x.short !== 'G').reduce((b, x) => (!b || x.floors > b.floors ? x : b), /** @type {any} */ (null));
   if (mostFloors) mostFloors.typical = true;
-  const net = ntg * up.filter((f) => f.index > 0).reduce((s, f) => s + f.area, 0);
-  const units = type === 'office' ? Math.floor(net / OFFICE_UNIT_M2) : d.units;
+  const lay = d.layout, net = lay ? lay.totals.sellableM2 : ntg * up.filter((f) => f.index > 0).reduce((s, f) => s + f.area, 0);
+  const units = type === 'office' && !lay ? Math.floor(net / OFFICE_UNIT_M2) : d.units;
   // raw: the engine check, so the view can translate it when the language changes (not copied into the report JSON)
   const checks = d.checks.map((c) => Object.defineProperty({ id: c.ruleId, label: c.label, info: c.pass === 'info', pass: c.pass !== false, text: checkText(c) }, 'raw', { value: c }));
   const scored = checks.filter((c) => !c.info);
@@ -71,7 +71,7 @@ function option(d, type, A, ntg) {
     parkReq: d.parkingRequired, parkProv: d.parkingProvided, open: 100 * d.openSpace / A, openReq: 100 * d.openRequired / A,
     rows, checks, pass: scored.filter((c) => c.pass).length, total: scored.length,
     F: Math.max(0, ...rows.map((x) => x.per)), cover: d.groundCover, podium: 0,
-    basementRows: t.rows.filter((x) => !x.inFar), notes: d.notes };
+    basementRows: t.rows.filter((x) => !x.inFar), notes: d.notes, layout: lay ?? null, regime: d.regime };
 }
 
 /**
@@ -106,13 +106,16 @@ function build(r, s) {
   const of = (/** @type {'A'|'B'|'C'} */ k) => { const d = r.designs.find((x) => x.key === k); return d ? option(d, type, A, ntg) : null; };
   // FEAT-16b: the road sides for the views: [{ id, rowM, edges (input indexes), frontageM }]. Old engine replies have no site.roads: one road from the first side.
   const roads = (r.site.roads ?? [{ id: 'r0', rowM: W, edges: r.site.roadEdges.map((i) => r.site.edges[i]?.src ?? i), frontageM: Math.max(0, ...r.site.roadEdges.map((i) => r.site.edges[i]?.length ?? 0)) }]).map((x) => ({ ...x }));
-  const opts = { A: of('A'), B: of('B'), C: of('C') };
+  // FEAT-35: a proposal that does not make sense on this plot is not shown as if it did
+  const stop = r.findings?.find((f) => f.level === 'stop') ?? null;
+  const opts = { A: stop ? null : of('A'), B: stop ? null : of('B'), C: stop ? null : of('C') };
   return {
     A, W, fe, inputEdge: r.site.edges[fe]?.src ?? 0, toSvg: frame, a: ring[fe], b: ring[(fe + 1) % n], lengths: r.site.edges.map((x) => x.length), rai: r.site.areaRai, hr: W >= 10,
     env: { poly, z, area: tg.setbacks ? lawArea : A, setback, law: setback, lawP, lawArea, hMax: Math.max(0, ...z), hLaw, farZ: tg.far && e.allowed && e.farLineZ !== undefined ? e.farLineZ : null, blocked: e.allowed ? null : (e.reason ?? 'No building is allowed here.'), cap: e.regime === 'low' ? 23 : null,
       allowed: e.allowed, reason: e.reason, regime: e.regime, gfaMax: e.gfaMax, volume: (e.slices ?? []).reduce((v, x) => v + x.area * (x.z1 - x.z0), 0) }, // FEAT-18: read by the JSON export
     opts, missing: { A: opts.A ? null : why('A'), B: opts.B ? null : why('B'), C: opts.C ? null : why('C') },
     roads, corner: r.warnings.some((w) => w.code === 'CORNER_PLOT'), zone: r.zone ?? null,
+    best: stop ? null : r.best ?? null, findings: r.findings ?? [], stop, fits: r.fits ?? {}, program: r.program ?? null,
     plot: ring, rules: r.rules, warnings: r.warnings, ruleSetVersion: r.ruleSetVersion,
   };
 }

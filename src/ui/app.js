@@ -28,7 +28,7 @@ import * as options from './views/options.js';
 import * as compare from './views/compare.js';
 
 /** @typedef {{ store: ReturnType<typeof import('../state/store.js').createStore>, map: import('maplibre-gl').Map, vm: () => ReturnType<typeof toViewModel>,
- *   redraw: () => void, startOver: () => void, openReport: () => void }} Ctx */
+ *   redraw: () => void, startOver: () => void, openReport: () => void, go: (n: number) => void }} Ctx */
 
 const IDS = ['discover', 'site', 'rules', 'intent', 'options', 'compare'];
 const VIEWS = [discover, site, rules, intent, options, compare];
@@ -45,14 +45,14 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   const shell = /** @type {HTMLElement} */ (document.getElementById('shell'));
   let view = /** @type {{ draw(): void, title: HTMLElement, canvas: HTMLElement }|null} */ (null);
   let queued = false, prev = S.get();
-  const reasonBlocked = (/** @type {import('../state/store.js').State} */ st, /** @type {number} */ n) => (n >= 2 && !st.site ? t('nav.block.site') : n >= 3 && (st.plot.length < 3 || st.plotError) ? t('nav.block.plot') : '');
+  const reasonBlocked = (/** @type {import('../state/store.js').State} */ st, /** @type {number} */ n) => (n >= 2 && !st.site ? t('nav.block.site') : n >= 3 && (st.plot.length < 3 || st.plotError) ? t('nav.block.plot') : n >= 5 && vm()?.stop ? t('nav.block.fit') : '');
 
   // The view model is cached on the result, the display toggles and the intent, so a redraw that changes none of them is cheap.
   let memoKey = /** @type {any[]} */ ([]), memo = /** @type {ReturnType<typeof toViewModel>} */ (null);
   const vm = () => { const st = S.get(), k = [st.result, st.env, st.intent, st.step === 3]; if (k.some((x, i) => x !== memoKey[i])) { memoKey = k; memo = toViewModel(st.result, st); } return memo; };
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; view?.draw(); }); } };
   /** @type {Ctx} */
-  const ctx = { store: S, map, vm, redraw: schedule, startOver: () => {}, openReport: () => {} };
+  const ctx = { store: S, map, vm, redraw: schedule, startOver: () => {}, openReport: () => {}, go: (n) => go(n) };
 
   /* ---------- map: layers, click handling, drawing tools ---------- */
   const layer3d = createLayer3d(map); /** @type {any} */ (window).__layer3d = layer3d; // FEAT-11; the e2e hook, like __app
@@ -72,6 +72,8 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   });
   map.on('data', (/** @type {any} */ e) => { if (e.dataType === 'source' && e.isSourceLoaded && baseSrc(e)) { tileErr = 0; if (mapFail) { mapFail = false; schedule(); } } });
   mapEl.setAttribute('aria-label', t('map.aria'));
+
+  const backToSite = () => { if (S.get().view !== 'map') S.set({ view: 'map' }); fitPlot(map, S.get().plot, reduced()); announce(t('mp.back')); }; // FEAT-37
 
   let applied = /** @type {''|'draw'|'edit'} */ (''), pushed = /** @type {any} */ (null), chain = Promise.resolve();
   let lastReject = 0;
@@ -98,7 +100,11 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   map.on('click', (e) => {
     const st = S.get();
     if (st.tool === 'draw' && st.step === 2) return;
-    if (st.step === 1) { discover.chooseSite(ctx, 'map', [e.lngLat.lng, e.lngLat.lat]); return; }
+    if (st.step === 1) { // the first click picks the site; later clicks ask first, so the site stays while the user looks around
+      if (map.getLayer('dina-pin-dot') && map.queryRenderedFeatures(e.point, { layers: ['dina-pin-dot'] }).length) { backToSite(); return; }
+      if (!st.site || confirm(t('mp.move'))) discover.chooseSite(ctx, 'map', [e.lngLat.lng, e.lngLat.lat]);
+      return;
+    }
     if (st.step === 2 && st.view === 'map') { // FEAT-03: click a side of the plot to mark it as the road side
       const i = edgeAt(map, st.plot, e.point);
       if (i >= 0 && i !== st.roadEdge) { S.checkpoint(); S.set({ roadEdge: i, roadConfirmed: true, ...(i === st.roadEdge2 ? { roadEdge2: -1 } : {}) }); announce(t('s.ann.side', { n: i + 1 })); }
@@ -190,15 +196,16 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
 
     /* canvas: the real map, then the 3D and plan views drawn over it */
     const svg3 = s('svg', { class: 'layer', role: 'img', tabindex: 0 }), svgPl = s('svg', { class: 'layer plan', role: 'img', preserveAspectRatio: 'xMidYMid meet' });
-    const pedit = mountPlanEdit(S, svgPl); // FEAT-30: edit rooms on the plan
+    const pedit = mountPlanEdit(S, svgPl, (preview) => { const c = vm(); if (c) renderPlan(svgPl, S.get(), c, { preview }); }); // FEAT-30: edit rooms on the plan
     const viewSeg = h('fieldset', { class: 'vseg' }, h('legend', { class: 'sr' }, t('cv.view')));
     const floorBar = h('fieldset', { class: 'vseg floors' }, h('legend', { class: 'sr' }, t('cv.floor')));
     const tools = h('div', { class: 'tools', role: 'group', 'aria-label': t('cv.tools') });
     const rotBar = h('div', { class: 'rotbar', role: 'group', 'aria-label': t('cv.rot') },
       h('button', { type: 'button', class: 'btn sm', onclick: () => S.set({ rot: S.get().rot - 90 }) }, icon('rotl', 16), t('cv.left')), h('button', { type: 'button', class: 'btn sm', onclick: () => S.set({ rot: S.get().rot + 90 }) }, t('cv.right'), icon('rotr', 16)));
+    const siteBtn = h('button', { type: 'button', class: 'btn sm site-btn', onclick: () => backToSite() }, icon('pin', 16), t('mp.back')); // FEAT-37
     const cap = h('p', { class: 'cap' }), cvHint = h('p', { class: 'cv-hint', role: 'status' });
     const legendUl = h('ul'), legend = h('details', { class: 'legend', open: matchMedia('(min-width:1440px)').matches }, h('summary', {}, t('lg.title')), legendUl);
-    const canvas = h('main', { class: 'canvas', id: 'canvas', tabindex: -1, 'aria-label': t('cv.aria') }, mapEl, svg3, svgPl, viewSeg, cvHint, tools, floorBar, pedit.el, rotBar, legend, cap);
+    const canvas = h('main', { class: 'canvas', id: 'canvas', tabindex: -1, 'aria-label': t('cv.aria') }, mapEl, svg3, svgPl, viewSeg, cvHint, tools, floorBar, pedit.el, rotBar, siteBtn, legend, cap);
     shell.replaceChildren(h('a', { class: 'skip', href: '#canvas' }, t('nav.skip')), h('div', { class: 'banner', role: 'note' }, t('app.notice')), topbar, h('div', { class: 'work' }, panel, canvas));
 
     // 3D: drag or arrow keys turn the view
@@ -216,13 +223,15 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
       /** @type {string[][]} */ const L = [];
       if (st.step >= 2) L.push(['var(--scene-plot)', t('lg.plot'), 'line'], ['var(--scene-road-facing)', t('lg.road'), 'heavy']);
       if (st.step >= 3) L.push(['var(--scene-setback)', t('lg.setback'), 'dash'], ['color-mix(in srgb, var(--scene-envelope) 25%, transparent)', t('lg.env')]);
-      if (st.step >= 5) L.push([`var(--scene-design-${st.opt.toLowerCase()})`, t('lg.opt', { k: st.opt })]);
+      if (st.step >= 5) L.push([`var(--scene-design-${st.opt.toLowerCase()})`, t('pp.name.' + st.opt)]);
       return L;
     };
 
     function draw() {
       queued = false;
       const st = S.get(), c = vm(), n = st.step;
+      // FEAT-36: until the user picks another shape, the proposal shows; a shape that no longer fits gives way to it
+      if (c?.best && st.opt !== c.best && (!st.optPicked || !c.opts[/** @type {'A'} */ (st.opt)])) { S.set({ opt: c.best, optPicked: false, floor: null }); return; }
       document.title = `${t(`step.${n}.name`)} · ${t('app.name')}`;
       const allowed = viewsFor(n); if (!allowed.includes(st.view)) { S.set({ view: allowed[0] }); return; }
       syncDraw(st);
@@ -248,7 +257,7 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
       }
       notice.hidden = !pb;
       const why1 = reasonBlocked(st, n + 1);
-      back.disabled = n === 1; next.disabled = (n < 6 && !!why1) || (n === 6 && !(c && c.opts.A && c.opts.B));
+      back.disabled = n === 1; next.disabled = (n < 6 && !!why1) || (n === 6 && !c?.opts[/** @type {'A'} */ (st.opt)]);
       next.replaceChildren(...(n < 6 ? [t('btn.next', { name: t(`step.${n + 1}.${phone() ? 'short' : 'name'}`) }), icon('right', 16)] : [icon('export', 16), t('btn.export')]));
       const hk = n < 6 && why1 ? why1 : ''; if (hint.dataset.k !== hk) { hint.dataset.k = hk; hint.replaceChildren(...(hk ? [icon('info', 14), ' ', hk] : [])); } hint.hidden = !(n < 6 && why1 && n > 1);
       if (viewSeg.dataset.k !== allowed.join()) {
@@ -275,10 +284,11 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
       /** @type {any} */ let lvl = null;
       if (st.view === '3d') renderIso(svg3, st, c);
       else if (st.view === 'plan' && c) lvl = renderPlan(svgPl, st, c);
-      pedit.sync(st);
+      siteBtn.hidden = st.view !== 'map' || !st.site;
+      pedit.sync(st, c?.opts[/** @type {'A'} */ (st.opt)]);
       floorBar.hidden = st.view !== 'plan' || !c || !c.opts[st.opt];
       if (c && st.view === 'plan' && c.opts[st.opt]) {
-        const o = c.opts[st.opt], rows = planRows(o.rows, st), idx = st.floor === null ? Math.max(0, rows.findIndex((/** @type {any} */ r) => r.typical)) : Math.min(st.floor, rows.length - 1), k = st.opt + '|' + rows.map((/** @type {any} */ r) => r.short).join(); // FEAT-29: floors with their own spaces get their own button
+        const o = c.opts[st.opt], rows = planRows(o.rows, o.layout), idx = st.floor === null ? Math.max(0, rows.findIndex((/** @type {any} */ r) => r.typical)) : Math.min(st.floor, rows.length - 1), k = st.opt + '|' + rows.map((/** @type {any} */ r) => r.short).join(); // FEAT-29: floors with their own spaces get their own button
         if (floorBar.dataset.k !== k) { floorBar.dataset.k = k; floorBar.replaceChildren(h('legend', { class: 'sr' }, t('cv.floor')), h('div', {}, rows.map((/** @type {any} */ r, /** @type {number} */ i) => h('label', {}, h('input', { type: 'radio', name: 'floor', value: i, onchange: () => S.set({ floor: i }) }), h('span', {}, r.short))))); }
         floorBar.querySelectorAll('input').forEach((inp, i) => { inp.checked = i === idx; });
       }
@@ -303,9 +313,9 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
   }
 
   function notify(/** @type {import('../state/store.js').State} */ st) {
-    // FEAT-30: room edits are absolute rectangles on one plate: any input that can change the plates or the programme drops them
-    const plateKey = (/** @type {any} */ x) => JSON.stringify([toInputs(x), x.program]);
-    if (Object.keys(/** @type {any} */ (st).edits ?? {}).length && plateKey(st) !== plateKey(prev)) queueMicrotask(() => S.set(/** @type {any} */ ({ edits: {} })));
+    // FEAT-30: room edits belong to one plan: another plot, type or list of spaces drops them
+    const plateKey = (/** @type {any} */ x) => { const i = toInputs(x); return JSON.stringify({ ...i, edits: 0, toggles: 0, intent: { ...i.intent, targetFloors: 0, target: 0, slim: 0 } }); }; // a taller or slimmer building keeps the edits that still fit
+    if (st.edits === prev.edits && Object.keys(st.edits).length && plateKey(st) !== plateKey(prev)) queueMicrotask(() => S.set(/** @type {any} */ ({ edits: {} })));
     if (st.step === prev.step) {
       if (st.plot !== prev.plot && st.plot.length >= 3) { const a = area(plotMetres(st.plot)); announce(t('ann.plot', { a: fmt(a), r: fmt(a / 1600, 2) })); }
       else if ((st.intent !== prev.intent || st.env !== prev.env || st.roadWidth !== prev.roadWidth) && st.step >= 3) announce(t('ann.recalc'));

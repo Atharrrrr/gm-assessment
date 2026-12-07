@@ -1,2 +1,38 @@
-/* FEAT-20: floor plan styles. The plan is SVG and takes its colours from the theme variables in app.css. */
-svg.plan path{vector-effect:non-scaling-stroke}
+/* FEAT-20/36: floor plan. Colours come from the theme variables, so light, dark and print all work. */
+.pl-plate{fill:var(--surface)}
+.pl-corridor{fill:var(--surface-2)}
+.pl-core{fill:color-mix(in srgb,var(--text) 22%,var(--surface))}
+.pl-service{fill:var(--surface-3)}
+.pl-free{fill:color-mix(in srgb,var(--warn) 9%,var(--surface))}
+.pl-lobby{fill:color-mix(in srgb,var(--terra) 16%,var(--surface))}
+.pl-space{fill:color-mix(in srgb,var(--accent) 20%,var(--surface))}
+.pl-unit{fill:color-mix(in srgb,var(--blue) 9%,var(--surface))}
+.pl-unit.pl-u-studio,.pl-unit.pl-u-room{fill:color-mix(in srgb,var(--blue) 20%,var(--surface))}
+.pl-unit.pl-u-two,.pl-unit.pl-u-ksuite{fill:color-mix(in srgb,var(--terra) 11%,var(--surface))}
+.pl-unit.pl-u-shop{fill:color-mix(in srgb,var(--warn) 14%,var(--surface))}
+.pl-parts path{fill:none;stroke:var(--muted);pointer-events:none}
+.pl-parts .pl-p-bath{fill:color-mix(in srgb,var(--blue) 30%,var(--surface))}
+.pl-parts .pl-p-kitchen,.pl-parts .pl-p-pantry{fill:color-mix(in srgb,var(--warn) 18%,var(--surface))}
+.pl-parts .pl-p-lift{fill:color-mix(in srgb,var(--text) 45%,var(--surface))}
+.pl-parts .pl-p-lobby{fill:var(--surface-2)}
+.pl-fur path{fill:none;stroke:color-mix(in srgb,var(--text) 45%,transparent);pointer-events:none}
+.pl-fur .pl-f-water{fill:color-mix(in srgb,var(--blue) 45%,var(--surface))}
+.pl-fur .pl-f-green{fill:color-mix(in srgb,var(--accent) 45%,var(--surface))}
+.pl-wall{fill:none;stroke:var(--text);stroke-linejoin:miter;pointer-events:none}
+.pl-ext{fill:none;stroke:var(--text);stroke-linejoin:miter;pointer-events:none}
+.pl-gap{stroke:var(--surface);fill:none;pointer-events:none}
+.pl-door{stroke:var(--muted);fill:none;pointer-events:none}
+.pl-win0{stroke:var(--surface);fill:none;pointer-events:none}
+.pl-win{stroke:var(--blue-ink);fill:none;pointer-events:none}
+.pl-sel{fill:color-mix(in srgb,var(--accent) 14%,transparent);stroke:var(--accent-ink)}
+.pl-knob{fill:var(--surface);stroke:var(--accent-ink)}
+.plan-h{cursor:ew-resize}
+svg.plan .plan-t{pointer-events:none}
+svg.plan .plan-dim{opacity:.75}
+svg.plan [data-room]{cursor:pointer}
+svg.plan [data-kind=corridor],svg.plan [data-kind=core]{cursor:default}
+svg.plan [data-room]:hover{filter:brightness(.96)}
+svg.plan [data-kind=corridor]:hover,svg.plan [data-kind=core]:hover{filter:none}
+.layer.plan:focus-visible{outline:2px solid var(--line-2,var(--muted));outline-offset:-2px}
+.canvas.is-plan{background:var(--surface)}
+.layer.plan:focus:not(:focus-visible){outline:none}

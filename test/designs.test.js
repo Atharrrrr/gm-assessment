@@ -197,11 +197,11 @@ describe('FEAT-08 designs', () => {
   });
 
   it('triangle at ROW 10: the fire lane is measured correctly (not the whole open space)', () => {
-    const a = get(make({ ring: [[0, 0], [50, 0], [15, 45]], rowM: 10 }), 'A');
+    const a = get(make({ ring: [[0, 0], [80, 0], [24, 72]], rowM: 10 }), 'A'); // FEAT-32: on a smaller triangle the 6 m lane leaves too small a floor, so the design stays under 23 m
     assert.equal(a.regime, 'high');
     assert.ok(a.fireLane > 0 && a.fireLane < 0.6 * a.openSpace, `lane ${a.fireLane} open ${a.openSpace}`);
     // the shared helper on the real footprint (133 vertices) used to return the whole open space
-    const lane = fireLane(a.footprint, [[[[0, 0], [50, 0], [15, 45]]]]);
+    const lane = fireLane(a.footprint, [[[[0, 0], [80, 0], [24, 72]]]]);
     assert.ok(lane > 300 && lane < 0.6 * a.openSpace, `footprint lane ${lane}`);
   });
 

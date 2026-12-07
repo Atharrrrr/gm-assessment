@@ -15,9 +15,9 @@ const SHAPES = {
   'U shape': [[0, 0], [60, 0], [60, 50], [42, 50], [42, 18], [18, 18], [18, 50], [0, 50]],
   '4 ha, 60 corners': disc(60, 113),
 };
-// Limits in ms at PERF=1. Typical plots: 40 ms. Big plot: 150 ms. Triangle: 150 ms.
+// Limits in ms at PERF=1. Typical plots: 120 ms (FEAT-33: every design is now laid out room by room, and tried in a few shapes; it was 40 ms for outlines only). Big plot: 150 ms. Triangle: 150 ms.
 // shortcut: the concave low-rise fallback (L, U) keeps a looser limit (D-31 accepted it); U is about 170 ms now, the goal is 150 ms.
-const LIMIT = { 'demo 40x60': 40, triangle: 150, 'L shape': 150, 'U shape': 250, '4 ha, 60 corners': 150 };
+const LIMIT = { 'demo 40x60': 120, triangle: 150, 'L shape': 150, 'U shape': 250, '4 ha, 60 corners': 150 };
 
 const input = (m, rowM) => {
   const i = toInputs(initial());

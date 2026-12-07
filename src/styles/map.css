@@ -8,3 +8,7 @@
 .vtable input[type=number]{width:100%;min-width:8ch}
 .sched tr.muted th,.sched tr.muted td{color:var(--muted);font-weight:400}
 .checklist li.info .ck{color:var(--info)}
+/* FEAT-37: the way back to the site */
+.site-btn{position:absolute;left:50%;transform:translateX(-50%);bottom:48px;z-index:var(--z-toolbar);border-radius:var(--r-pill);box-shadow:var(--shadow-2);background:var(--surface)}
+.site-btn[hidden]{display:none}
+@media (max-width:899px){.site-btn{bottom:60px}.has-tools .site-btn{bottom:124px}}

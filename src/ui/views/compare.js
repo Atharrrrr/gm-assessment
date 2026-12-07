@@ -1,12 +1,18 @@
 // @ts-check
-// FEAT-08 / FEAT-09 / FEAT-17 (report): step 6. Compare the options (A, B and, when the engine gives it, C) and export a report built from the engine output.
-import { h, s, chip, tagChip, fmt } from '../dom.js';
-import { engineText, checkLabel, noteText } from '../checks.js';
+// FEAT-09 / FEAT-36: step 6. Refine the proposal (floors, depth, sizes, look, rooms) and share it. The report leads with the proposal and keeps the checks of every design.
+import { h, s, chip, tagChip, fmt, icon, announce } from '../dom.js';
+import { engineText, checkLabel, noteText, rowLabel } from '../checks.js';
+import * as facade from './facade.js'; // FEAT-30
+import * as findings from './findings.js'; // FEAT-35
+import { seg, sizeText } from './intent.js';
+import { kpis } from './options.js';
+import { SIZE_KEYS, GOALS } from '../../engine/program/goals.js';
 import { ruleView } from './rules.js';
 import { ruleValue } from '../format.js';
-import { t, has, getLang, locale } from '../i18n.js';
+import { t, getLang, locale } from '../i18n.js';
 import { bbox, centroid, edgeLengths } from '../geom.js';
 import { render as renderIso } from '../render/iso3d.js';
+import { render as renderPlan } from '../render/plan2d.js';
 import { zone } from '../zone.js';
 import { second } from '../../state/store.js';
 
@@ -17,13 +23,16 @@ const ROWS = [
 ];
 /** The options that exist, in order. C is missing when the engine gives no twin design. @param {any} c */
 const present = (c) => /** @type {string[]} */ (['A', 'B', 'C'].filter((k) => c.opts[k]));
+/** The proposal: the design on screen, or the best one. @param {any} st @param {any} c @returns {string|null} */
+const chosen = (st, c) => (c?.opts[st.opt] ? st.opt : c?.best ?? (c ? present(c)[0] : null) ?? null);
 const GL = ['plot', 'rai', 'road', 'setback', 'envelope', 'far', 'osr', 'gfa', 'open', 'podium', 'core', 'plane', 'plan', 'act', 'highrise', 'xl'];
 export const num = (/** @type {number} */ v) => fmt(v, Number.isInteger(v) ? 0 : Number.isInteger(v * 10) ? 1 : 2);
 export const sign = (/** @type {number} */ d) => (d > 0 ? '+' : d < 0 ? '−' : '') + num(Math.round(Math.abs(d) * 100) / 100);
 export const glossary = () => h('dl', { class: 'dl gloss' }, GL.flatMap((k) => [h('dt', {}, t('gl.' + k)), h('dd', {}, t('gl.' + k + '.d'))]));
 /** A sentence that names the option with more floor area and uses absolute numbers. Under 2 % apart it says "about the same". @param {any} c */
 export function meaning(c) {
-  const a = c.opts.A, b = c.opts.B, k = { pa: a.pass, ta: a.total, pb: b.pass, tb: b.total };
+  const a = c.opts.A, b = c.opts.B; if (!a || !b) return '';
+  const k = { pa: a.pass, ta: a.total, pb: b.pass, tb: b.total };
   const od = Math.abs(a.open - b.open), more = a.open > b.open ? 'A' : 'B';
   const open = od < 0.5 ? t('cmp.open.same') : t('cmp.open.more', { o: t('cmp.optname', { k: more }), g: num(Math.round(od * 10) / 10) });
   const hi = a.GFA >= b.GFA ? 'A' : 'B', lo = hi === 'A' ? b : a, dg = Math.abs(a.GFA - b.GFA);
@@ -63,7 +72,7 @@ export function reportData(c) {
   // brackets (ids repeat within an option, e.g. two EIA checks); the comparison table above holds the numbers.
   const key = (/** @type {string} */ l) => l.replace(/\s*\([^)]*\d[^)]*\)/g, '');
   /** @type {Map<string, {label: string, a: string, b: string, c: string}>} */ const rows = new Map();
-  for (const [k, list] of /** @type {const} */ ([['a', of('A').checks], ['b', of('B').checks], ['c', of('C')?.checks ?? []]])) for (const x of list) {
+  for (const [k, list] of /** @type {const} */ ([['a', of('A')?.checks ?? []], ['b', of('B')?.checks ?? []], ['c', of('C')?.checks ?? []]])) for (const x of list) {
     const l = lab(x), r = rows.get(key(l)) ?? { label: l, a: '—', b: '—', c: '—' };
     if (r.label !== l) r.label = key(l); // the two options differ only in their numbers
     r[k] = mark(x); rows.set(key(l), r);
@@ -80,7 +89,7 @@ export function reportData(c) {
 
 /** @param {import('../../state/store.js').State} st @param {any} c */
 function report(st, c) {
-  const ks = present(c), frag = document.createDocumentFragment(), d = reportData(c);
+  const me = /** @type {string} */ (chosen(st, c)), ks = [me, ...present(c).filter((k) => k !== me)], o = c.opts[me], frag = document.createDocumentFragment(), d = reportData(c);
   const place = t('res.map.name'); // FEAT-25: the sample-place list is gone; a site is always a point picked on the map
   const ring = c.plot.map((/** @type {[number, number]} */ v) => c.toSvg(v));
   frag.append(h('div', { class: 'letterhead' }, h('img', { src: new URL('../assets/dina-logo-print.png', import.meta.url).href, alt: 'DINA ดินา' }), h('p', { class: 'lh-sub' }, t('rep.sub'))),
@@ -91,15 +100,21 @@ function report(st, c) {
     h('h3', {}, t('rep.h2')), h('ul', { class: 'rep-rules' }, c.rules.filter((/** @type {any} */ r) => r.applies && r.tag !== 'Q').slice(0, 8).map((/** @type {any} */ r) => { const x = ruleView(r), src = `${x.instr}, ${x.article}`; return h('li', {}, `${x.name}: ${typeof r.value === 'number' ? ruleValue({ value: x.value, unit: x.unit }) : ''}`, ' ', h('small', {}, /^https?:\/\//.test(r.url) ? h('a', { href: r.url, target: '_blank', rel: 'noopener' }, src) : src, ' '), tagChip(r.tag)); })),
     h('h3', {}, t('rep.h5')), h('table', { class: 'cmp rep-env' }, h('tbody', {}, d.env.map(([k, v]) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, v))))),
     // the sketches sit with the allowed shape: they fill page 1, so the report stays within 2 A4 pages in Thai too
-    h('div', { class: 'rep-pair', style: `grid-template-columns:repeat(${ks.length},1fr)` }, ks.map((k) => h('figure', { class: 'rep-fig' }, sketch(st, c, k), h('figcaption', {}, t('cmp.opt', { k }))))),
+    h('h3', {}, t('rep.hp', { name: t('pp.name.' + me) })), h('p', {}, t('pp.blurb.' + me)), kpis(o, st.intent.type),
+    h('div', { class: 'rep-pair rep-main' }, h('figure', { class: 'rep-fig' }, sketch(st, c, me), h('figcaption', {}, t('view.3d'))), planFig(st, c, me)),
     h('h3', {}, t('rep.h3'), ' ', chip(t('chip.concept'), 'info')),
-    h('table', { class: 'cmp' }, h('thead', {}, h('tr', {}, ['', t('rep.optA'), t('rep.optB'), ...(ks.length > 2 ? [t('rep.optC')] : [])].map((x) => h('th', { scope: 'col' }, x)))),
+    h('table', { class: 'cmp' }, h('thead', {}, h('tr', {}, ['', ...ks.map((k) => (k === me ? t('rep.prop') + ' · ' : '') + t('o.name', { k, name: t('pp.name.' + k) }))].map((x) => h('th', { scope: 'col' }, x)))),
       h('tbody', {}, ROWS.map(([id, u, f]) => h('tr', {}, h('th', { scope: 'row' }, t('cmp.' + id)), ks.map((k) => h('td', {}, num(f(c.opts[k])) + ' ' + unit(u, c.opts[k]))))))),
     h('h3', {}, t('rep.h6')), h('table', { class: 'cmp rep-ck' }, h('thead', {}, h('tr', {}, ['', ...ks].map((x) => h('th', { scope: 'col' }, x)))),
       h('tbody', {}, d.checks.map((/** @type {any} */ x) => h('tr', {}, h('th', { scope: 'row' }, x.label), ks.map((k) => h('td', { class: 'mk' }, x[k.toLowerCase()])))))),
     h('h3', {}, t('rep.h7')), h('ul', { class: 'rep-notes' }, d.notes.map((/** @type {string} */ n) => h('li', {}, n))),
-    h('h3', {}, t('rep.h4')), h('p', {}, meaning(c)), h('p', { class: 'hint' }, t('rep.words')));
+    meaning(c) ? h('h3', {}, t('rep.h4')) : '', h('p', {}, meaning(c)), h('p', { class: 'hint' }, t('rep.words')));
   return frag;
+}
+/** The floor plan of the proposal, with the user's own changes. */
+function planFig(/** @type {any} */ st, /** @type {any} */ c, /** @type {string} */ k) {
+  const svg = s('svg', { class: 'plan', role: 'img', preserveAspectRatio: 'xMidYMid meet' }), lv = renderPlan(svg, { ...st, opt: k, floor: st.opt === k ? st.floor : null, planEdit: { sel: null } }, c);
+  return lv ? h('figure', { class: 'rep-fig' }, svg, h('figcaption', {}, `${t('view.plan')}: ${rowLabel(lv)}`)) : '';
 }
 /** FEAT-15: a small 3D sketch of one option, drawn as SVG (no WebGL) so it prints. The svg is not on screen yet, so the renderer uses its 800 x 600 default size. */
 function sketch(/** @type {any} */ st, /** @type {any} */ c, /** @type {string} */ k) {
@@ -113,7 +128,7 @@ const unit = (/** @type {string} */ u, /** @type {any} */ o) => (u === 'of' ? t(
  *  @param {import('../../state/store.js').State} st @param {any} c */
 export function reportJson(st, c) {
   const fin = (/** @type {any} */ v) => (typeof v === 'number' && !Number.isFinite(v) ? null : v ?? null); // JSON has no NaN or Infinity
-  const strip = ({ color, F, cover, podium, ...o }) => ({ ...o, FAR: +o.FAR.toFixed(2), rows: o.rows.map((/** @type {any} */ r) => ({ label: r.label, floors: r.floors, total: r.total })),
+  const strip = ({ color, F, cover, podium, layout, ...o }) => ({ ...o, ...(layout ? { plan: { totals: layout.totals, floors: layout.map.map((/** @type {number} */ i, /** @type {number} */ f) => ({ floor: f, plan: i })), plans: layout.floors.map((/** @type {any} */ L) => ({ rooms: L.rooms.map((/** @type {any} */ r) => ({ id: r.id, kind: r.kind, use: r.name ?? r.ref ?? null, area_m2: Math.round(r.area * 10) / 10, outline_m: r.poly.map((/** @type {number[]} */ p) => p.map((v) => Math.round(v * 100) / 100)) })) })) } } : {}), FAR: +o.FAR.toFixed(2), rows: o.rows.map((/** @type {any} */ r) => ({ label: r.label, floors: r.floors, total: r.total })),
     checks: o.checks.map((/** @type {any} */ k) => ({ id: k.id, label: k.raw.label, pass: k.raw.pass === 'info' ? null : k.pass, measured: fin(k.raw.measured), limit: fin(k.raw.limit), unit: k.raw.unit ?? '' })),
     notes: (o.notes ?? []).map((/** @type {any} */ n) => ({ code: n.code, text: n.text })) });
   const e = c.env;
@@ -123,7 +138,7 @@ export function reportJson(st, c) {
     zone: c.zone ?? null, inputs: st.intent, ruleSet: c.ruleSetVersion, ruleSetUrl: '/rules/bkk-2556-y10.v1.json',
     rules: c.rules.filter((/** @type {any} */ r) => r.applies).map(({ id, nameEn, nameTh, value, unit, instrument, article, url, tag, applies }) => ({ id, nameEn, nameTh, value: fin(value), unit, instrument, article, url, tag, applies })),
     envelope: { regime: e.regime ?? null, blocked: e.blocked, top_drawn_m: fin(e.hMax), top_legal_m: fin(e.hLaw), far_line_m: fin(e.farZ), max_floor_area_m2: fin(e.gfaMax), volume_m3: fin(e.volume) },
-    options: Object.fromEntries(['A', 'B', 'C'].filter((k) => c.opts[k]).map((k) => [k, strip(c.opts[k])])) }; // C only when the engine gives it
+    proposal: chosen(st, c), findings: (c.findings ?? []).map((/** @type {any} */ f) => ({ id: f.id, level: f.level, kind: f.kind, about: f.about, values: f.v })), options: Object.fromEntries(['A', 'B', 'C'].filter((k) => c.opts[k]).map((k) => [k, strip(c.opts[k])])) }; // C only when the engine gives it
 }
 function download(/** @type {any} */ json) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(json, null, 2)], { type: 'application/json' }));
@@ -137,38 +152,37 @@ export function mount(el, ctx) {
   const body = h('div', { class: 'report' });
   /** @type {HTMLDialogElement} */
   const dlg = /** @type {any} */ (h('dialog', { 'aria-labelledby': 'rep-title', class: 'dlg dlg-report', onclick: (/** @type {any} */ e) => { if (e.target === dlg) { const r = dlg.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close(); } } }, body,
-    h('div', { class: 'dlg-foot noprint' }, h('button', { type: 'button', class: 'btn', onclick: () => { const c = ctx.vm(); if (c?.opts.A && c.opts.B) download(reportJson(store.get(), c)); } }, t('rep.json')),
+    h('div', { class: 'dlg-foot noprint' }, h('button', { type: 'button', class: 'btn', onclick: () => { const c = ctx.vm(); if (c && chosen(store.get(), c)) download(reportJson(store.get(), c)); } }, t('rep.json')),
       h('button', { type: 'button', class: 'btn', onclick: async () => { try { await document.fonts.ready; } catch { /* old browser */ } if (!dlg.open) dlg.showModal(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); print(); } }, t('rep.print')),
       h('button', { type: 'button', class: 'btn primary', onclick: () => dlg.close() }, t('btn.close')))));
   document.body.append(dlg);
-  ctx.openReport = () => { const c = ctx.vm(); if (!c?.opts.A || !c.opts.B) return; body.replaceChildren(report(store.get(), c)); dlg.showModal(); dlg.scrollTop = 0; document.getElementById('rep-title')?.focus({ preventScroll: true }); };
-  const tbl = h('div', { class: 'cmp-scroll', tabindex: 0, role: 'region', 'aria-label': t('cmp.t') }), says = h('p', { class: 'says' }), prev = ['A', 'B', 'C'].map((k) => ({ k, svg: s('svg', { class: 'pv-svg', 'aria-hidden': 'true' }) }));
-  const previews = h('div', { class: 'previews', role: 'group', 'aria-label': t('cmp.show') }, prev.map((p) => h('button', { type: 'button', class: 'pv', 'data-k': p.k, onclick: () => store.set({ opt: p.k, floor: null }) }, p.svg,
-    h('span', { class: 'pv-cap' }, h('i', { class: 'sw', style: 'background:var(--scene-design-' + p.k.toLowerCase() + ')' }), t('cmp.opt', { k: p.k })))));
-  el.append(previews, h('div', { class: 'row between' }, h('h3', { class: 'sub' }, t('cmp.t')), chip(t('chip.concept'), 'info')), tbl,
-    h('fieldset', { class: 'seg' }, h('legend', {}, t('cmp.show')), h('div', {}, ['A', 'B', 'C'].map((k) => h('label', { 'data-k': k }, h('input', { type: 'radio', name: 'cmp-opt', value: k, onchange: () => store.set({ opt: k, floor: null }) }), h('span', {}, t('cmp.opt', { k })))))),
-    h('section', { class: 'card says-card' }, h('h3', { class: 'card-t' }, t('cmp.means')), says),
+  ctx.openReport = () => { const c = ctx.vm(); if (!c || !chosen(store.get(), c)) return; body.replaceChildren(report(store.get(), c)); dlg.showModal(); dlg.scrollTop = 0; document.getElementById('rep-title')?.focus({ preventScroll: true }); };
+  dlg.addEventListener('close', () => ctx.redraw()); // the report draws the plan too, so the plan on screen is drawn again
+  const setI = (/** @type {any} */ patch) => store.set({ intent: { ...store.get().intent, ...patch } });
+  const slide = (/** @type {string} */ id, /** @type {string} */ label, /** @type {number} */ min, /** @type {number} */ max, /** @type {(v: number) => void} */ on) => {
+    const input = h('input', { id, type: 'range', min, max, step: 1, oninput: (/** @type {any} */ e) => on(+e.target.value) }), out = h('output', { for: id, class: 'kpi-num sm' }), hint = h('p', { class: 'hint' });
+    return { input, out, hint, el: h('div', { class: 'field' }, h('label', { for: id }, label), h('div', { class: 'slider' }, input, out), hint) };
+  };
+  const top = h('section', { class: 'card pp' }), fz = h('section', {}), fzUp = findings.mount(fz, ctx, { max: 2 });
+  const fl = slide('rf-fl', t('i.floors'), 1, 45, (v) => setI({ floors: v, target: 0 })), slim = slide('rf-slim', t('rf.slim'), 0, 8, (v) => setI({ slim: v })), pod = slide('rf-pod', t('g.podium'), 1, 4, (v) => setI({ podium: v }));
+  slim.hint.textContent = t('rf.slim.t');
+  const size = seg('rf-size', t('g.size'), SIZE_KEYS.map((k) => [k, t('g.size.' + k)]), (v) => setI({ size: v }));
+  const rooms = h('section', { class: 'card' }, h('h3', { class: 'card-t' }, t('rf.rooms')), h('p', { class: 'hint' }, t('rf.rooms.t')), h('button', { type: 'button', class: 'btn primary', onclick: () => store.set({ view: 'plan' }) }, icon('draw', 16), t('rf.rooms.b')));
+  const look = h('div', { class: 'facade-box' }), updLook = facade.mount(look, ctx);
+  const link = h('button', { type: 'button', class: 'btn', onclick: async () => { let ok = true; try { await navigator.clipboard.writeText(location.href); } catch { ok = false; } said.textContent = t(ok ? 'rf.copied' : 'rf.copy.no'); announce(said.textContent ?? ''); } }, t('rf.copy')), said = h('p', { class: 'hint', role: 'status' });
+  el.append(top, fz, rooms,
+    h('section', { class: 'card' }, h('h3', { class: 'card-t' }, t('rf.shape')), fl.el, slim.el, size.el, pod.el),
+    h('details', { class: 'more' }, h('summary', {}, t('rf.look')), look),
+    h('section', { class: 'card' }, h('h3', { class: 'card-t' }, t('rf.share')), h('p', { class: 'hint' }, t('rf.share.t')), h('div', { class: 'row' }, link, h('button', { type: 'button', class: 'btn', onclick: () => ctx.openReport() }, icon('export', 16), t('btn.export'))), said),
     h('details', { class: 'more' }, h('summary', {}, t('cmp.words')), glossary()),
     h('button', { type: 'button', class: 'btn ghost', onclick: () => ctx.startOver() }, t('btn.startover')));
-  let pvKey = /** @type {any} */ ({});
   return (/** @type {import('../../state/store.js').State} */ st, /** @type {any} */ c) => {
-    const both = c && c.opts.A && c.opts.B;
-    previews.hidden = !both;
-    const ks = c ? present(c) : [];
-    previews.style.gridTemplateColumns = `repeat(${Math.max(ks.length, 2)},1fr)`;
-    [...previews.children].forEach((e) => { e.hidden = !ks.includes(/** @type {HTMLElement} */ (e).dataset.k ?? ''); });
-    el.querySelectorAll('fieldset.seg label').forEach((e) => { /** @type {HTMLElement} */ (e).hidden = !!c && !ks.includes(/** @type {HTMLElement} */ (e).dataset.k ?? ''); });
-    if (!both) { tbl.textContent = c ? (engineText(c.missing.A ?? c.missing.B) ?? t('r.nodraw')) : t('r.nodraw'); says.textContent = ''; return; }
-    const pk = document.documentElement.dataset.theme, redraw = pvKey.c !== c || pvKey.t !== pk; pvKey = { c, t: pk };
-    prev.forEach((p) => { if (c.opts[p.k] && redraw) renderIso(p.svg, { ...st, opt: p.k, rot: 180 }, c, { zoom: 2.2, bare: true }); /** @type {Element} */ (p.svg.parentNode).setAttribute('aria-pressed', String(st.opt === p.k)); });
-    el.querySelectorAll('input[name=cmp-opt]').forEach((r) => { const x = /** @type {HTMLInputElement} */ (r); x.checked = x.value === st.opt; });
-    const a = c.opts.A, b = c.opts.B, cs = ks.filter((k) => k !== 'A' && k !== 'B'); // cs: ['C'] or []
-    const cell = (/** @type {string} */ o, /** @type {number} */ v, /** @type {number} */ mx, /** @type {string} */ u, /** @type {any} */ opt) => h('td', {}, h('b', {}, num(v), u ? h('small', {}, ' ' + unit(u, opt)) : null), h('i', { class: 'bar bar-' + o, style: `width:${mx ? Math.max(4, 100 * v / mx) : 0}%` }));
-    tbl.replaceChildren(h('table', { class: 'cmp' }, h('caption', { class: 'sr' }, t('cmp.cap')),
-      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, t('cmp.measure')), h('th', { scope: 'col', class: 'colA' }, h('span', { class: 'sw', style: 'background:var(--scene-design-a)' }), t('cmp.opt', { k: 'A' })), h('th', { scope: 'col', class: 'colB' }, h('span', { class: 'sw', style: 'background:var(--scene-design-b)' }), t('cmp.opt', { k: 'B' })), cs.map(() => h('th', { scope: 'col', class: 'colC' }, h('span', { class: 'sw', style: 'background:var(--scene-design-c)' }), t('cmp.opt', { k: 'C' }))), h('th', { scope: 'col' }, t('cmp.diff')))),
-      h('tbody', {}, ROWS.map(([id, u, f]) => { const va = f(a), vb = f(b), mx = Math.max(...ks.map((k) => f(c.opts[k])));
-        return h('tr', {}, h('th', { scope: 'row' }, t('cmp.' + id), has('cmp.' + id + '.t') ? h('small', {}, t('cmp.' + id + '.t')) : null), cell('A', va, mx, u, a), cell('B', vb, mx, u, b), cs.map((k) => cell(k, f(c.opts[k]), mx, u, c.opts[k])), h('td', { class: 'diff' }, sign(va - vb))); }))),
-      c.zone?.useChecked === false ? h('p', { class: 'inline-warn' }, t('f23.zone.preview')) : '');
-    says.replaceChildren(meaning(c));
+    const o = c?.opts[st.opt], I = st.intent;
+    fzUp(c); top.hidden = rooms.hidden = look.hidden = !o;
+    if (o) { top.replaceChildren(h('div', { class: 'cardhead' }, h('span', { class: 'sw', style: 'background:' + o.color }), h('b', {}, t('pp.name.' + o.key)), chip(t('o.checks', { a: o.pass, b: o.total }), o.pass === o.total ? 'pass' : 'fail')), kpis(o, I.type), c.zone?.useChecked === false ? h('p', { class: 'inline-warn' }, t('f23.zone.preview')) : ''); updLook(st); }
+    else if (!c?.stop) { top.hidden = false; top.replaceChildren(h('p', { class: 'inline-warn' }, (c?.missing?.A && engineText(c.missing.A)) || t('r.nodraw'))); }
+    if (document.activeElement !== fl.input) fl.input.value = String(I.floors); fl.out.textContent = fmt(I.floors); fl.hint.textContent = o && o.floors < I.floors ? t('rf.fl.got', { x: o.floors }) : t('i.floors.h', { n: I.floors, h: 1.5 + I.floors * 3 });
+    slim.input.value = String(I.slim); slim.out.textContent = I.slim + ' m'; pod.input.value = String(I.podium); pod.out.textContent = String(I.podium); pod.el.hidden = !GOALS[I.type]?.podium;
+    size.set(I.size); size.rows.forEach((r) => { r.sub.textContent = sizeText(I.type, r.v); }); size.el.firstChild.textContent = t('g.size.' + I.type);
   };
 }

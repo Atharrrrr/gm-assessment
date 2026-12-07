@@ -276,7 +276,7 @@ svg.plan{background:var(--surface);touch-action:auto}
 .cap{position:absolute;right:var(--s-3);bottom:var(--s-3);max-width:50%;margin:0;padding:3px 10px;background:color-mix(in srgb,var(--surface) 88%,transparent);border-radius:var(--r-pill);font-size:var(--fs-xs);color:var(--muted);text-align:right;z-index:var(--z-overlay);pointer-events:none}
 
 /* plan view: the bottom band holds the floor chooser and the caption, so nothing covers the drawing */
-.canvas{--plan-band:96px;--plan-top:0px}
+.canvas{--plan-band:96px;--plan-top:60px}
 .canvas.is-plan .layer.plan{top:var(--plan-top);height:calc(100% - var(--plan-top) - var(--plan-band))}
 .canvas.is-plan .vseg.floors{bottom:52px}
 .canvas.is-plan .cap{left:var(--s-3);right:var(--s-3);bottom:var(--s-3);max-width:none;background:none;text-align:center}

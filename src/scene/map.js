@@ -32,7 +32,8 @@ export function fitPlot(map, plot, reduce) {
   if (plot.length < 3) return;
   const b = plot.reduce((a, p) => [Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.max(a[2], p[0]), Math.max(a[3], p[1])], [180, 90, -180, -90]);
   if (map.getPitch() > 0) map.jumpTo({ pitch: 0 }); // the bounds fit is computed at the current pitch; a tilted camera left the plot off-centre
-  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 90, maxZoom: 19, duration: reduce ? 0 : 700 });
+  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: map.getContainer().clientWidth > 800 ? { top: 90, bottom: 90, right: 90, left: 330 } : 90, maxZoom: 19, // the zone list covers the left side of a wide map
+    duration: reduce ? 0 : 700 });
 }
 
 /** Index of the plot side nearest to a screen point, if within `px` pixels (and not on a corner). Used to mark the road side.
