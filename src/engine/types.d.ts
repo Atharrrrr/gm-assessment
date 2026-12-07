@@ -17,7 +17,10 @@ export interface Inputs {                                 // the whole user stat
   buildingType: import('./p3').BuildingTypeId;
   bonus: { lowIncomeM2?: number; retentionM3?: number; greenLevel?: 0 | 1 | 2 | 3 | 4 };
   intent: { targetFloors?: number; unitMix?: Record<'studio' | 'one' | 'two', number>;
-            parking: 'basement' | 'podium'; nearStationM?: number };
+            parking: 'basement' | 'podium'; nearStationM?: number;
+            size?: 's' | 'm' | 'l'; target?: number; podium?: number; slim?: number };  // FEAT-34 goals: unit size, homes or rooms wanted (0 = as many as fit), shop floors (mixed), extra setback (m)
+  program?: import('./p3').Program | null;         // FEAT-34: the spaces; missing = the typical spaces of the type
+  edits?: Record<string, Record<string, import('./p3').Edit[]>>;  // FEAT-36: room edits per design and floor
   assumptions: { f2f: number; groundF2f: number; parapet: number; netToGross: number;
                  basementInFar: boolean };
   toggles: { setbacks: boolean; plane: boolean; regime: boolean; far: boolean };  // display only
@@ -57,7 +60,8 @@ export interface Design { key: 'A' | 'B' | 'C'; name: string; regime: 'low' | 'h
                    // openRequired = required open space; mix = unit counts (condo), rooms = hotel keys; notes = assumptions shown in the UI
                    footprint: MultiPoly; fireLane: number; openRequired: number;
                    mix?: { studio: number; one: number; two: number }; rooms?: number;
-                   notes: { code: string; text: string; v?: Record<string, number | string> }[] }
+                   notes: { code: string; text: string; v?: Record<string, number | string> }[];
+                   layout?: import('./p3').DesignLayout }  // FEAT-33: the plan of every floor
 export interface Check { ruleId: string; label: string; measured: number; limit: number; unit: string;
                   op: '<=' | '>=' | '=='; pass: boolean | 'info'; where?: string }
 export interface PlanLayout { floorIndex: number; rooms: { kind: 'unit' | 'corridor' | 'core' | 'stair';
@@ -70,7 +74,8 @@ export interface Result {
   site: { origin: LngLat; ring: Ring; area: number; areaRai: number; perimeter: number;
           edges: { length: number; kind: string; src: number }[]; roadEdges: number[]; frontageM: number;
           roads: { id: string; rowM: number; edges: number[]; frontageM: number }[] };   // FEAT-16b: widest road first
-  rules: RuleRow[]; envelopes: Envelope[]; designs: Design[];
+  rules: RuleRow[]; envelopes: Envelope[]; designs: Design[]; best: 'A' | 'B' | 'C' | null;  // best: the design DINA proposes
+  findings: import('./p3').Finding[]; fits: Record<string, 'ok' | 'warn' | 'stop'>; program: import('./p3').Program;  // FEAT-34/35: program = the spaces in use
   warnings: { code: string; text: string }[]; timings: Record<string, number>;
 }
 

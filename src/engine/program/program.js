@@ -39,6 +39,23 @@ export function defaultProgram(type, floors = 24) {
   return normalise({ type: ty, spaces: CATALOGUE[ty].filter((c) => c.on).map((c) => buildSpace(c, floors)) });
 }
 
+/** The typical brief of one type, sized for this building: a small floor gets smaller rooms. @param {BuildingTypeId} type @param {number} floors @param {number} plateM2 typical floor area */
+export function typicalProgram(type, floors, plateM2) {
+  const k = Math.max(0.3, Math.min(1, plateM2 / 1100)), need = (/** @type {string} */ id) => CATALOGUE[type]?.find((c) => c.id === id)?.floors.mode === 'all';
+  return normalise({ type, spaces: defaultProgram(type, floors).spaces.map((s) => (need(s.id) ? s : { ...s, qty: s.qty > 2 ? Math.max(2, Math.round(s.qty * k)) : s.qty, areaM2: Math.max(Math.min(s.areaM2, 10), Math.round(s.areaM2 * k / 5) * 5) })) });
+}
+
+/** The brief on a building with n floors: a space on a floor that does not exist moves to the top floor. @param {Program} p @param {number} n */
+export function onFloors(p, n) {
+  /** @type {string[]} */ const moved = [];
+  const spaces = p.spaces.map((s) => {
+    if (s.floors.mode === 'all' || s.floors.list.every((x) => x < n)) return s;
+    moved.push(s.id);
+    return { ...s, floors: { ...s.floors, list: [...new Set(s.floors.list.map((x) => Math.min(x, n - 1)))] } };
+  });
+  return { program: moved.length ? { ...p, spaces } : p, moved };
+}
+
 /** The program in use: the saved one, or the typical brief of the type. @param {Program|null|undefined} program @param {BuildingTypeId} type @param {number} [floors] */
 export const effective = (program, type, floors) => program ?? defaultProgram(type, floors);
 

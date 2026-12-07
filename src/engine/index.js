@@ -8,6 +8,11 @@ import { checkAll } from './designs/check.js';
 import { applicableRules, bonusPct } from './rules/applicable.js';
 import { RULESET, zoneParams } from './rules/bkk-2556-y10.js';
 import { zoneDef } from './rules/zones.js';
+import { layoutDesign } from './layout/index.js';
+import { sizesFor, GOALS } from './program/goals.js';
+import { typicalProgram, onFloors, normalise } from './program/program.js';
+import { multiArea } from './geo/polygon.js';
+import { findings, pickBest, typeFit } from './feasibility.js';
 import { hashInputs } from '../state/hash.js';
 
 const RAI = 1600; // m² in one rai
@@ -75,12 +80,35 @@ export function compute(inputs) {
     // The display toggles are not passed on: designs must stay valid when a layer is hidden.
     const env = buildEnvelopes({ ...base, continuous: road?.continuousToWideRoad === true, bonusPct: bonus });
     lap('envelope');
-    const ctx = { ...base, zone: zone.code, type: inputs.buildingType, nearStationM: intent.nearStationM,
+    const type = /** @type {import('./p3').BuildingTypeId} */ (['condo', 'office', 'hotel', 'retail', 'mixed'].includes(inputs.buildingType) ? inputs.buildingType : 'condo');
+    const goals = { target: intent.target, podium: intent.podium, slim: intent.slim }, sizes = sizesFor(type, intent.size);
+    const ctx = { ...base, zone: zone.code, type: inputs.buildingType, nearStationM: intent.nearStationM, goals, sizes,
       intent: { floors: intent.targetFloors, mix: intent.unitMix, parking: 'basement' } };
-    const built = buildDesigns(env, ctx);
+    // FEAT-33/34: every design is laid out with the spaces the user asked for. With no list of their own, they get the typical spaces that fit.
+    const mainEdge = roadEdges.reduce((/** @type {number} */ b, i) => (b < 0 || siteEdges[i].length > siteEdges[b].length ? i : b), -1), p0 = v.ring[Math.max(0, mainEdge)], p1 = v.ring[(Math.max(0, mainEdge) + 1) % n];
+    const roadDir = /** @type {[number, number]} */ ([p1[1] - p0[1], p0[0] - p1[0]]);
+    const own = inputs.program && inputs.program.type === type ? normalise(inputs.program) : null;
+    const want = GOALS[type].target && Number.isFinite(intent.target) ? +/** @type {number} */ (intent.target) : 0;
+    const memo = new Map(), cache = new Map();
+    const plan = (/** @type {import('./p3').Program} */ program) => buildDesigns(env, { ...ctx, memo, layout: (/** @type {'A'|'B'|'C'} */ key, /** @type {{ plate: import('./types').MultiPoly }[]} */ floors) =>
+      layoutDesign({ design: key, plates: floors, type, program: onFloors(program, floors.length).program, mix: intent.unitMix, sizes, podium: goals.podium, roadDir, f2f: a?.f2f, edits: inputs.edits?.[key], cache }) });
+    let program = own ?? typicalProgram(type, intent.targetFloors ?? 24, 0.45 * multiArea((env.low.slices[0] ?? env.high.slices[0])?.plate ?? []));
+    let built = plan(program), best = pickBest(built.designs, want);
+    if (!own && best) { // the typical list is ours, so what does not fit is made smaller, then left out
+      const bad = () => new Set(best?.layout?.map.flatMap((k) => best?.layout?.floors[k].unmet ?? []) ?? []);
+      for (let k = 0; k < 2 && best && bad().size; k++) {
+        const b = bad();
+        program = { ...program, spaces: program.spaces.flatMap((s) => (!b.has(s.id) ? [s] : k === 0 && s.areaM2 * s.qty > 30 ? [{ ...s, qty: Math.max(1, Math.round(s.qty / 2)), areaM2: Math.max(10, Math.round(s.areaM2 * 0.12) * 5) }] : [])).map((s, _, all) => ({ ...s, adjacent: s.adjacent.filter((x) => all.some((q) => q.id === x)) })) };
+        built = plan(program); best = pickBest(built.designs, want);
+      }
+    }
     lap('designs');
     const designs = checkAll(built.designs, env, ctx);
+    best = pickBest(designs, want);
     lap('checks');
+    const fitCtx = { type, area: v.area, env, designs, best, program, own: !!own, intent, goals, zone: zoneDef(zone.code), rowM, sizes };
+    const found = findings(fitCtx), fits = typeFit(fitCtx);
+    lap('findings');
     const rules = applicableRules({ buildingType: inputs.buildingType, rowM, frontageM, continuous: road?.continuousToWideRoad === true,
       gfa: Math.max(0, ...designs.map((d) => d.gfa)), zone: zone.code, heightM: Math.max(0, ...designs.map((d) => d.heightRoofDeck)) });
     lap('rules');
@@ -92,7 +120,7 @@ export function compute(inputs) {
       site: { origin: v.origin, ring: v.ring, area: v.area, areaRai: v.area / RAI, perimeter: siteEdges.reduce((s, e) => s + e.length, 0),
         edges: siteEdges, roadEdges, frontageM,
         roads: usedRoads.map((r) => ({ id: r.id, rowM: Number.isFinite(r.rowM) ? r.rowM : 0, edges: r.edges, frontageM: lenOf(r.edges) })) },
-      rules, envelopes: [env.low, env.high], designs,
+      rules, envelopes: [env.low, env.high], designs, best: best?.key ?? null, findings: found, fits, program,
       warnings: merge([v.warnings, extra, env.low.warnings, env.high.warnings, built.warnings]), timings });
   } catch (err) {
     return { ok: false, error: 'The plot could not be worked out. Check the outline and try again.', inputsHash };

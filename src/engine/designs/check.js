@@ -7,6 +7,7 @@ import { openSpace, useConditions, parking, eiaFlags } from '../rules/applicable
 import { params as P } from '../rules/bkk-2556-y10.js';
 import { fireLane, UNIT_M2, NET_RATIO, HOTEL_ROOM_M2 } from './shared.js'; // fireLane: reuse, same lane maths as the generator, on cover re-measured here
 import { floorTable } from './table.js';
+import { unitsIn } from '../layout/index.js';
 
 /** @typedef {import('../types').Check} Check @typedef {import('../types').Design} Design @typedef {import('../types').Envelope} Envelope */
 const TOL = 1e-6, SB_TOL = 0.001;
@@ -126,8 +127,10 @@ export function checkDesign(design, env, ctx) {
     // Units and rooms are re-derived from the floors, not read from design.mix or design.rooms.
     const net = NET_RATIO * above.reduce((t, f, k) => t + (f.index >= 1 && (f.use === 'residential' || f.use === 'hotel') ? areas[k] : 0), 0);
     const m = /** @type {any} */ (c).intent?.mix, mix = m && ['studio', 'one', 'two'].every((k) => Number.isFinite(m[k]) && m[k] >= 0) && Math.abs(m.studio + m.one + m.two - 100) < 0.01 ? m : { studio: 20, one: 50, two: 30 };
-    const units = type === 'condo' || type === 'mixed' ? /** @type {const} */ (['studio', 'one', 'two']).map((k) => ({ count: Math.floor((net * mix[k] / 100) / UNIT_M2[k]), areaM2: UNIT_M2[k] })) : [];
-    const rooms = type === 'hotel' ? Math.floor(net / HOTEL_ROOM_M2) : undefined;
+    // FEAT-33: with floor plans, count the rooms that are drawn.
+    const drawn = design.layout ? unitsIn(design.layout) : null;
+    const units = drawn && (type === 'condo' || type === 'mixed') ? drawn.map((x) => ({ count: 1, areaM2: x.area })) : type === 'condo' || type === 'mixed' ? /** @type {const} */ (['studio', 'one', 'two']).map((k) => ({ count: Math.floor((net * mix[k] / 100) / UNIT_M2[k]), areaM2: UNIT_M2[k] })) : [];
+    const rooms = type === 'hotel' ? drawn ? drawn.length : Math.floor(net / HOTEL_ROOM_M2) : undefined;
     if (type) {
       // Retail podium (mixed: the ground floor, A) is measured from the floors with use 'retail'.
       const retailM2 = above.reduce((t, f, k) => t + (f.use === 'retail' ? areas[k] : 0), 0);

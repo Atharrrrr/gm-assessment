@@ -39,28 +39,48 @@ export interface SpaceReq {
 }
 export interface Program { type: BuildingTypeId; spaces: SpaceReq[] }
 
-/** FEAT-29: the layout of one floor of one design, in local metres (same frame as the engine plates). */
+/** FEAT-29/33: the layout of one floor of one design, in local metres (same frame as the engine plates). */
 export interface Room {
-  id: string; kind: 'unit' | 'space' | 'core' | 'corridor' | 'lobby';
-  ref?: string;                       // SpaceReq id or unit type ('studio', 'one', 'two', 'room', 'suite', 'shop')
-  rect: [number, number, number, number]; // x0, y0, x1, y1 in the floor's rotated frame (axis-aligned)
-  poly: [number, number][];           // the room clipped to the plate, in local metres
-  area: number;                       // m², of poly
-  daylight: boolean;                  // touches the plate outline
+  id: string; kind: 'unit' | 'space' | 'core' | 'corridor' | 'lobby' | 'service' | 'free'; // service = stores and plant; free = ground-floor space the user can still use
+  ref?: string;                       // SpaceReq id or unit type ('studio', 'one', 'two', 'room', 'ksuite', 'suite', 'shop')
+  name?: string;                      // the user's own name for the room (an edit)
+  poly: [number, number][]; holes?: [number, number][][];  // local metres
+  area: number;                       // m², of poly minus holes
+  daylight: boolean;                  // has an outside wall
+  fr?: [number, number, number, number]; x?: [number, number]; // façade frame (origin, direction) and the stretch it takes: rooms with the same frame share straight walls
+  door?: number[];                    // x, y on the corridor wall, and the direction of that wall
+  parts?: { k: string; poly: [number, number][] }[]; // the inside: bath, kitchen, bed ... (units); stair, lift, lobby, shaft (core)
+  core?: { lifts: number; stairs: number };
 }
+/** How many copies of one programme space fit on a floor. free = the largest free stretch left on that floor (m²). */
+export interface SpaceFit { id: string; asked: number; got: number; free: number }
 export interface FloorLayout {
   floor: number; ok: boolean; reason?: string;
-  angle: number;                      // radians; rect is in the frame rotated by -angle about origin
+  angle: number;
   rooms: Room[];
-  score: { daylitPct: number; adjacencyMet: number; adjacencyTotal: number; efficiency: number }; // efficiency = sellable or usable / plate
+  score: { daylitPct: number; adjacencyMet: number; adjacencyTotal: number; efficiency: number; freeM2: number; coreM2: number; corridorM2: number }; // efficiency = rooms people use / plate
   unmet: string[];                    // SpaceReq ids that did not fit on this floor
+  fit: SpaceFit[];
+  rejected?: { n: number; code: string }[]; // edits that no longer apply
+  applied?: number;                   // how many of the user's edits are in this layout
 }
-export interface DesignLayout { design: 'A' | 'B' | 'C'; floors: FloorLayout[]; ms: number }
+/** FEAT-35: totals of one design, counted from its floor layouts. */
+export interface LayoutTotals { units: Record<string, number>; unitArea: Record<string, number>; sellableM2: number; usableM2: number; coreM2: number; corridorM2: number; freeM2: number; spacesM2: number; efficiency: number; daylitPct: number; darkM2: number }
+export interface DesignLayout { design: 'A' | 'B' | 'C'; floors: FloorLayout[]; map: number[]; totals: LayoutTotals } // floors holds each different floor once; map[i] = its index for floor i
 
-/** FEAT-30: user edits, kept per design and floor; the layout engine applies them after generation. */
+/** FEAT-30/36: user edits, kept per design and floor; the layout engine applies them after generation. */
 export type Edit =
-  | { op: 'move'; id: string; dx: number; dy: number }
-  | { op: 'resize'; id: string; rect: [number, number, number, number] }
-  | { op: 'remove'; id: string }
-  | { op: 'add'; room: Pick<Room, 'id' | 'kind' | 'ref' | 'rect'> };
+  | { op: 'use'; id: string; kind: Room['kind']; ref?: string; name?: string }
+  | { op: 'split'; id: string }
+  | { op: 'merge'; id: string; with: string }
+  | { op: 'wall'; id: string; with: string; by: number }
+  | { op: 'swap'; id: string; with: string };
 export interface Facade { material: 'concrete' | 'glass' | 'brick' | 'metal' | 'stone'; colour: string; windowPct: number; }
+
+/** FEAT-35: one practical or legal finding about the plot and the goals. Text: fz.<id> (title), fz.<id>.why; v fills the text. */
+export interface Finding {
+  id: string; kind: 'law' | 'practice' | 'assumption'; level: 'stop' | 'warn' | 'ok' | 'info'; about: 'plot' | 'goal' | 'space';
+  v: Record<string, string | number>; space?: string; fixes: Fix[];
+}
+export interface Fix { id: string; v: Record<string, string | number>;   // text: fz.fix.<id>
+  intent?: Record<string, unknown>; space?: { id: string; areaM2?: number; qty?: number; floor?: number; drop?: boolean; add?: boolean }; step?: number }
