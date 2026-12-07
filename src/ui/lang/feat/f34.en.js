@@ -76,7 +76,7 @@ export default {
   'rf.rooms': 'Rooms', 'rf.rooms.t': 'Click a room on the floor plan to change its use, move its walls, split it or join it with the next one.', 'rf.rooms.b': 'Edit the floor plan',
   'rf.shape': 'Size and shape', 'rf.slim': 'Make the building slimmer', 'rf.slim.t': 'Pulls every outside wall in. 0 m uses all the space the rules allow.', 'rf.fl.got': '{x} floors fit on this plot.',
   'rf.look': 'Look of the building', 'rf.share': 'Share it', 'rf.share.t': 'The link keeps your plot, goals, spaces and room changes.', 'rf.copy': 'Copy the link', 'rf.copied': 'Link copied.', 'rf.copy.no': 'Copying did not work. Copy the address from the top of your browser.',
-  'rep.hp': '3. Our proposal: {name}', 'rep.h3': '4. All the shapes we checked', 'rep.h4': '5. What this means', 'rep.prop': 'Proposed',
+  'rep.hp': '3. Our proposal: {name}', 'rep.h3': '4. All the shapes we checked', 'rep.prop': 'Proposed',
   // notes
   'note.COUNTED': 'Homes, rooms and shops are counted from the floor plans, not from an average.',
   'note.LOW_IS_BETTER': 'A taller building is possible here, but a building under 23 m gives more usable space on this plot.',

@@ -170,6 +170,6 @@ export function render(svg, st, c, o2 = {}) {
     T(11, D + 6.5 + 4 * u, 11.5, '10 m', { a: 'start', c: 'mono' }), T(0, D + 6.5 + 20 * u, 10, t('plan.approx'), { a: 'start', c: 'plan-room' }));
   full = [(Wd + 2 - vw) / 2, -1.5 - 22 / ppu - Math.max(0, vh - D - 9.5 - 96 / ppu) / 2, vw, vh]; svg.setAttribute('viewBox', viewBox());
   svg.replaceChildren(...out);
-  svg.setAttribute('aria-label', t('plan.aria', { k: o.key, l: rowLabel(lv), a: fmt(lv.per) }));
+  svg.setAttribute('aria-label', t('plan.aria', { k: t('pp.name.' + o.key), l: rowLabel(lv), a: fmt(lv.per) }));
   return lv;
 }

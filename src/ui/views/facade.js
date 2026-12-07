@@ -28,7 +28,7 @@ export function mount(el, { store }) {
     h('div', { class: 'field' }, h('label', { for: 'fx-win' }, t('fx.windows')), h('div', { class: 'slider' }, range, out)), reset);
   return (/** @type {import('../../state/store.js').State} */ st) => {
     const k = st.opt, f = resolveFacade(/** @type {any} */ (st).facade, k, DESIGN_HEX[k] ?? DESIGN_HEX.A);
-    title.textContent = t('fx.title', { k });
+    title.textContent = t('fx.title');
     mats.forEach((l) => { l.firstChild.checked = l.firstChild.value === f.material; });
     cols.forEach((l) => { l.firstChild.checked = l.firstChild.value.toLowerCase() === f.colour.toLowerCase(); });
     if (document.activeElement !== picker) picker.value = f.colour;

@@ -29,18 +29,6 @@ const GL = ['plot', 'rai', 'road', 'setback', 'envelope', 'far', 'osr', 'gfa', '
 export const num = (/** @type {number} */ v) => fmt(v, Number.isInteger(v) ? 0 : Number.isInteger(v * 10) ? 1 : 2);
 export const sign = (/** @type {number} */ d) => (d > 0 ? '+' : d < 0 ? '−' : '') + num(Math.round(Math.abs(d) * 100) / 100);
 export const glossary = () => h('dl', { class: 'dl gloss' }, GL.flatMap((k) => [h('dt', {}, t('gl.' + k)), h('dd', {}, t('gl.' + k + '.d'))]));
-/** A sentence that names the option with more floor area and uses absolute numbers. Under 2 % apart it says "about the same". @param {any} c */
-export function meaning(c) {
-  const a = c.opts.A, b = c.opts.B; if (!a || !b) return '';
-  const k = { pa: a.pass, ta: a.total, pb: b.pass, tb: b.total };
-  const od = Math.abs(a.open - b.open), more = a.open > b.open ? 'A' : 'B';
-  const open = od < 0.5 ? t('cmp.open.same') : t('cmp.open.more', { o: t('cmp.optname', { k: more }), g: num(Math.round(od * 10) / 10) });
-  const hi = a.GFA >= b.GFA ? 'A' : 'B', lo = hi === 'A' ? b : a, dg = Math.abs(a.GFA - b.GFA);
-  const x = c.opts.C, tail = x ? ' ' + t('cmp.says.c', { g: fmt(x.GFA), o: fmt(x.open, 1), p: x.pass, n: x.total }) : ''; // C gets its own plain sentence
-  if (dg / Math.max(a.GFA, b.GFA, 1) < 0.02) return t('cmp.says.same', { open, ...k }) + tail;
-  return t('cmp.says2', { a: t('cmp.optname', { k: hi }), b: t('cmp.optname', { k: hi === 'A' ? 'B' : 'A' }), d: fmt(dg), p: Math.round(100 * dg / (lo.GFA || 1)), open, ...k }) + tail;
-}
-
 /** Plot outline with a dimension line and end ticks on each side. @param {[number, number][]} plot metres, y down @param {number} edge */
 function plotDims(plot, edge) {
   const bb = bbox(plot), w = bb.x1 - bb.x0 || 1, hh = bb.y1 - bb.y0 || 1, k = Math.min(120 / w, 70 / hh), ox = (190 - w * k) / 2, oy = (110 - hh * k) / 2, n = plot.length;
@@ -78,12 +66,12 @@ export function reportData(c) {
     r[k] = mark(x); rows.set(key(l), r);
   }
   const checks = [...rows.values()];
-  // Each assumption once: shared by all options without a label, else labelled with the options it applies to ("Option A, B: ...").
+  // Each assumption once: shared by all options without a label, else labelled with the shapes it applies to ("Full building, Slim building: ...").
   const ns = present(c).map((k) => /** @type {[string, string[]]} */ ([k, of(k).notes.map(noteText)]));
   /** @type {Map<string, string[]>} */ const by = new Map();
   for (const [k, l] of ns) for (const n of new Set(l)) by.set(n, [...(by.get(n) ?? []), k]);
   const all = [...by].filter(([, ks]) => ks.length === ns.length).map(([n]) => n);
-  const notes = [...all, ...[...by].filter(([, ks]) => ks.length < ns.length).map(([n, ks]) => `${t('cmp.opt', { k: ks.join(', ') })}: ${n}`)];
+  const notes = [...all, ...[...by].filter(([, ks]) => ks.length < ns.length).map(([n, ks]) => `${ks.map((k) => t('pp.name.' + k)).join(', ')}: ${n}`)];
   return { env, checks, notes };
 }
 
@@ -103,12 +91,12 @@ function report(st, c) {
     h('h3', {}, t('rep.hp', { name: t('pp.name.' + me) })), h('p', {}, t('pp.blurb.' + me)), kpis(o, st.intent.type),
     h('div', { class: 'rep-pair rep-main' }, h('figure', { class: 'rep-fig' }, sketch(st, c, me), h('figcaption', {}, t('view.3d'))), planFig(st, c, me)),
     h('h3', {}, t('rep.h3'), ' ', chip(t('chip.concept'), 'info')),
-    h('table', { class: 'cmp' }, h('thead', {}, h('tr', {}, ['', ...ks.map((k) => (k === me ? t('rep.prop') + ' · ' : '') + t('o.name', { k, name: t('pp.name.' + k) }))].map((x) => h('th', { scope: 'col' }, x)))),
+    h('table', { class: 'cmp' }, h('thead', {}, h('tr', {}, ['', ...ks.map((k) => (k === me ? t('rep.prop') + ' · ' : '') + t('pp.name.' + k))].map((x) => h('th', { scope: 'col' }, x)))),
       h('tbody', {}, ROWS.map(([id, u, f]) => h('tr', {}, h('th', { scope: 'row' }, t('cmp.' + id)), ks.map((k) => h('td', {}, num(f(c.opts[k])) + ' ' + unit(u, c.opts[k]))))))),
-    h('h3', {}, t('rep.h6')), h('table', { class: 'cmp rep-ck' }, h('thead', {}, h('tr', {}, ['', ...ks].map((x) => h('th', { scope: 'col' }, x)))),
+    h('h3', {}, t('rep.h6')), h('table', { class: 'cmp rep-ck' }, h('thead', {}, h('tr', {}, ['', ...ks.map((k) => t('pp.name.' + k))].map((x) => h('th', { scope: 'col' }, x)))),
       h('tbody', {}, d.checks.map((/** @type {any} */ x) => h('tr', {}, h('th', { scope: 'row' }, x.label), ks.map((k) => h('td', { class: 'mk' }, x[k.toLowerCase()])))))),
     h('h3', {}, t('rep.h7')), h('ul', { class: 'rep-notes' }, d.notes.map((/** @type {string} */ n) => h('li', {}, n))),
-    meaning(c) ? h('h3', {}, t('rep.h4')) : '', h('p', {}, meaning(c)), h('p', { class: 'hint' }, t('rep.words')));
+    h('p', { class: 'hint' }, t('rep.words')));
   return frag;
 }
 /** The floor plan of the proposal, with the user's own changes. */
@@ -118,7 +106,7 @@ function planFig(/** @type {any} */ st, /** @type {any} */ c, /** @type {string}
 }
 /** FEAT-15: a small 3D sketch of one option, drawn as SVG (no WebGL) so it prints. The svg is not on screen yet, so the renderer uses its 800 x 600 default size. */
 function sketch(/** @type {any} */ st, /** @type {any} */ c, /** @type {string} */ k) {
-  const svg = s('svg', { viewBox: '0 0 800 600', role: 'img', 'aria-label': t('cmp.opt', { k }) });
+  const svg = s('svg', { viewBox: '0 0 800 600', role: 'img', 'aria-label': t('pp.name.' + k) });
   renderIso(svg, { ...st, opt: k, rot: 180, step: Math.max(st.step, 5) }, c, { bare: true });
   return svg;
 }

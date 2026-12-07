@@ -26,7 +26,6 @@ import { num, sign } from '../src/ui/views/compare.js';
 import { demoPlot, createStore, toInputs } from '../src/state/store.js';
 import { snapRect } from '../src/scene/snap.js';
 import { stepsBack } from '../src/ui/format.js';
-import { meaning } from '../src/ui/views/compare.js';
 import { checkText, toViewModel } from '../src/state/viewmodel.js';
 import { compute } from '../src/engine/index.js';
 import { startLive } from '../src/state/live.js';
@@ -156,17 +155,6 @@ test('options: "steps back" only when the floors above the ground have different
   assert.equal(stepsBack([{ short: 'G', per: 900 }, { short: '2–24', per: 700 }]), false);
   assert.equal(stepsBack([{ short: 'G', per: 900 }, { short: 'T1', per: 800 }, { short: 'T2', per: 600 }]), true);
   assert.equal(stepsBack([{ short: 'T1', per: 800 }, { short: 'T2', per: 800.5 }]), false);
-});
-
-test('compare: the sentence names the bigger option, uses absolute numbers and says "about the same"', () => {
-  const o = (GFA, open) => ({ GFA, open, pass: 7, total: 7 });
-  const a = meaning({ opts: { A: o(18000, 40), B: o(18067, 40.2) } });
-  assert.match(a, /about the same floor area/);
-  assert.doesNotMatch(a, /-0|−/);
-  const b = meaning({ opts: { A: o(18000, 30), B: o(20000, 45) } });
-  assert.match(b, /^Option B gives 2,000 m² \(11%\) more floor area than Option A/);
-  assert.match(b, /Option B leaves 15 points more open ground/);
-  assert.doesNotMatch(b, /-\d/);
 });
 
 test('viewmodel: check text is plain; the envelope has no FAR cap and the FAR line is separate', () => {

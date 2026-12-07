@@ -111,5 +111,5 @@ export function render(svg, st, c, o2 = {}) {
   }
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.replaceChildren(...out);
-  svg.setAttribute('aria-label', opt ? t('iso.aria.opt', { k: opt.key, shape: opt.shape, n: opt.floors, h: Math.round(opt.height) }) : t('iso.aria'));
+  svg.setAttribute('aria-label', opt ? t('iso.aria.opt', { k: t('pp.name.' + opt.key), n: opt.floors, h: Math.round(opt.height) }) : t('iso.aria'));
 }

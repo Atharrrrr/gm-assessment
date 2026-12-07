@@ -82,10 +82,10 @@ export function mount(el, ctx) {
       const x = c.opts[k], e = cardEls[k];
       e.input.checked = st.opt === k;
       e.input.disabled = !x; e.input.closest('label').classList.toggle('off', !x); // a missing option stays visible, greyed, with the reason
-      if (!x) { e.body.replaceChildren(h('div', { class: 'cardhead' }, h('b', {}, t('o.name', { k, name: t('pp.name.' + k) }))), h('p', { class: 'hint' }, c.missing?.[k] ? engineText(c.missing[k]) : t('o.c.none'))); return; }
+      if (!x) { e.body.replaceChildren(h('div', { class: 'cardhead' }, h('b', {}, t('pp.name.' + k))), h('p', { class: 'hint' }, c.missing?.[k] ? engineText(c.missing[k]) : t('o.c.none'))); return; }
       const [l, v, u] = mainCount(x, type);
       e.body.replaceChildren(
-        h('div', { class: 'cardhead' }, h('span', { class: 'sw', style: 'background:' + x.color }), h('b', {}, t('o.name', { k, name: t('pp.name.' + k) })), chip(t('o.checks', { a: x.pass, b: x.total }), x.pass === x.total ? 'pass' : 'fail')),
+        h('div', { class: 'cardhead' }, h('span', { class: 'sw', style: 'background:' + x.color }), h('b', {}, t('pp.name.' + k)), chip(t('o.checks', { a: x.pass, b: x.total }), x.pass === x.total ? 'pass' : 'fail')),
         k === c.best ? h('p', { class: 'hint' }, t('pp.best')) : '',
         h('div', { class: 'kpis3' }, kpi(l, v, u), kpi(t('k.open'), fmt(x.open), '%'), kpi(t('k.height'), fmt(x.height), 'm')));
     });
