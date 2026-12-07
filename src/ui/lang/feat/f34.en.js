@@ -49,7 +49,7 @@ export default {
   'fz.floorsLaw': '{want} floors are not allowed here', 'fz.floorsLaw.why': 'A building over 23 m is not allowed on this plot or road. {got} floors fit under that.',
   'fz.floorsFar': '{got} floors instead of {want}', 'fz.floorsFar.why': 'With {got} floors the building already uses the floor area this zone allows.',
   'fz.floorsPlane': '{got} floors instead of {want}', 'fz.floorsPlane.why': 'The height limit from the road, the gaps and the open ground leave room for {got}.',
-  'fz.mix': 'The mix of homes differs a little', 'fz.mix.why': 'You asked for {want}% {unit}. The plan has {got}%, so that all the window walls are used well.',
+  'fz.mix': 'The mix of homes is different', 'fz.mix.why': 'You asked for {want}% {unit}. The plan has {got}%, so that all the window walls are used well.',
   'fz.moved': '{name}: now on the top floor', 'fz.moved.why': 'You placed it on a floor this building does not have.',
   'fz.spaceMany': '{name}: {got} of {asked} fit', 'fz.spaceMany.why': 'Floor {floor} is {plate} m². Once lifts, stairs and corridors are in, there is no room for more.',
   'fz.spaceBig': '{name} is too large for this building', 'fz.spaceBig.why': 'You asked for {area} m². Floor {floor} is {plate} m² in total, and lifts, stairs and a corridor must fit too.',
