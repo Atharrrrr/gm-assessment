@@ -12,3 +12,5 @@
 .site-btn{position:absolute;left:50%;transform:translateX(-50%);bottom:48px;z-index:var(--z-toolbar);border-radius:var(--r-pill);box-shadow:var(--shadow-2);background:var(--surface)}
 .site-btn[hidden]{display:none}
 @media (max-width:899px){.site-btn{bottom:60px}.has-tools .site-btn{bottom:124px}}
+/* wide screens: the legend and the caption stand above the map credits, so the credits stay readable */
+@media (min-width:900px){.canvas:has(#map:not([hidden])) :is(.legend,.cap){bottom:48px}.canvas:has(#map:not([hidden])) .site-btn{bottom:100px}}
