@@ -62,7 +62,7 @@ export function planCore(ring0, o) {
   for (const e of sidesOf(sides)) {
     const f = frameOf(e), facing = -(e.n[0] * r[0] + e.n[1] * r[1]);
     for (const dx of [0, 0.15, -0.15, 0.3, -0.3]) {
-      const px = f.to(pole.p)[0] + dx * e.L, x = Math.min(Math.max(px, w / 2), Math.max(w / 2, e.L - w / 2)), c = f.from([x, h / 2]), b = box(c, e.u, w, h), out = w * h - multiArea(clip('intersection', [[b]], [[ring]]));
+      const px = f.to(pole.p)[0] + dx * e.L, x = Math.min(Math.max(px, w / 2), Math.max(w / 2, e.L - w / 2)), c = f.from([x, h / 2 + (gallery && thick > h + 4.5 ? Math.min(m.corr, 1.8) : 0)]), b = box(c, e.u, w, h), out = w * h - multiArea(clip('intersection', [[b]], [[ring]]));
       const v = Math.min(e.L, 60) + (o.deepIn ? 4 * Math.min(10, ...b.map((p) => depthIn(/** @type {XY[]} */ (o.deepIn), p))) : -25 * Math.max(0, facing)) - 40 * out / (w * h) - 8 * Math.abs(dx) - 0.5 * Math.abs(x - px);
       if (!best || v > best.v) best = { c, u: e.u, v, out };
     }
@@ -113,15 +113,16 @@ function onePiece(o, pc, items, rooms, pre, core0, road, seqN, A) {
   const plateMP = /** @type {MP} */ ([[ring]]);
   if (gallery) { // too thin for rooms on both sides: one corridor along the side of the core
     const s = sidesOf(sk).map((e) => ({ e, v: Math.abs(frameOf(e).to(core.c)[1]) + (core.central ? 0 : 5 * Math.hypot(e.u[0] - core.u[0], e.u[1] - core.u[1])) - 0.1 * e.L })).sort((p, q) => p.v - q.v)[0].e, f = frameOf(s);
-    const c1 = core.ring.map(f.to), cx0 = Math.min(...c1.map((p) => p[0])), cx1 = Math.max(...c1.map((p) => p[0])), cy1 = Math.max(...c1.map((p) => p[1])), w = Math.min(m.corr, 1.5), T = 2 * pole.d, e0 = Math.min(3.5, s.L * 0.15);
+    const c1 = core.ring.map(f.to), cx0 = Math.min(...c1.map((p) => p[0])), cx1 = Math.max(...c1.map((p) => p[0])), cy1 = Math.max(...c1.map((p) => p[1])), w = Math.min(m.corr, 1.8), T = 2 * pole.d;
     const R = (/** @type {number} */ x0, /** @type {number} */ x1, /** @type {number} */ y0, /** @type {number} */ y1) => /** @type {XY[]} */ ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]).map(f.from);
-    const long = s.L > 22;
-    const parts = long ? [R(e0, cx0, 0, w), R(cx1, s.L - e0, 0, w)] : [];
-    if (T - cy1 > w + 3) parts.push(R(cx0 - (long ? 0 : w), cx1 + (long ? 0 : w), cy1, cy1 + w)); else parts.push(R(cx0 - w, cx0, 0, Math.min(T, cy1)), R(cx1, cx1 + w, 0, Math.min(T, cy1)));
+    const long = s.L > 22, through = Math.min(...c1.map((p) => p[1])) > w - 0.15; // through: the corridor passes behind the core, from end to end
+    const parts = long ? [R(-1, cx0, 0, w), R(cx1, s.L + 1, 0, w)] : [];
+    if (through) parts.splice(0, 9, long ? R(-1, s.L + 1, 0, w) : R(cx0 - w, cx1 + w, 0, w)); else if (T - cy1 > w + 3) parts.push(R(cx0 - (long ? 0 : w), cx1 + (long ? 0 : w), cy1, cy1 + w)); else parts.push(R(cx0 - w, cx0, 0, Math.min(T, cy1)), R(cx1, cx1 + w, 0, Math.min(T, cy1)));
     const C = clip('difference', clip('intersection', clip('union', [[parts[0]]], ...parts.slice(1).map((p) => /** @type {MP} */ ([[p]]))), plateMP), [[core.ring]]);
     C.filter((p) => multiArea([p]) >= 1).forEach((p, i) => rooms.push(room(p, pre + 'cor-' + (i + 1), 'corridor')));
     const front = Math.max(...ring.map((p) => f.to(p)[1])), back = /** @type {import('./plate.js').Side} */ ({ ...s, a: f.from([s.L, front]), b: f.from([0, front]), u: [-s.u[0], -s.u[1]], n: [-s.n[0], -s.n[1]] }); // the rooms face the side across from the corridor
-    return finish([{ side: back, convexRing: null, mp: clip('difference', plateMP, [[core.ring]], C) }], [], [], null);
+    const rest = clip('difference', plateMP, [[core.ring]], C), cut = (/** @type {number} */ x0, /** @type {number} */ x1, closed = false) => ({ side: back, convexRing: null, mp: clip('intersection', rest, [[R(x0, x1, -50, 200)]]), closed });
+    return finish(through ? [cut(-500, cx0), cut(cx1, 500), cut(cx0, (cx0 + cx1) / 2, true), cut((cx0 + cx1) / 2, cx1, true)] : [{ side: back, convexRing: null, mp: rest }], [], [], null);
   }
   /* a straight slab, as most Bangkok condos and hotels have: one corridor from end wall to end wall, rooms on both long sides */
   const q4 = sidesOf(sk), li = q4.reduce((b, e, i) => (e.L > q4[b].L ? i : b), 0), [s1, s2] = [q4[(li + 1) % q4.length], q4[(li + 3) % q4.length]], wide = q4.length === 4 ? Math.max(s1.L, s2.L) : 99, sd = (wide - m.corr) / 2;
@@ -220,7 +221,7 @@ function onePiece(o, pc, items, rooms, pre, core0, road, seqN, A) {
   C.filter((p) => multiArea([p]) >= 1).forEach((p, i) => rooms.push(room(p, pre + 'cor-' + (i + 1), 'corridor')));
   return finish(bands, tips, mid.filter((p) => multiArea([p]) >= 3), halls);
 
-  /** Core, spaces, units. @param {{ side: import('./plate.js').Side, convexRing: XY[]|null, mp: MP }[]} bs @param {typeof tips} tps @param {MP} middle @param {XY[][]|null} hs */
+  /** Core, spaces, units. @param {{ side: import('./plate.js').Side, convexRing: XY[]|null, mp: MP, closed?: boolean }[]} bs @param {typeof tips} tps @param {MP} middle @param {XY[][]|null} hs */
   function finish(bs, tps, middle, hs) {
     const cc = biggest(clip('intersection', [[core.ring]], plateMP));
     rooms.push({ ...room([cc], pre + 'core', 'core'), ref: 'core', parts: coreParts(core), core: { lifts: core.lifts, stairs: core.stairs } });
@@ -243,7 +244,7 @@ function onePiece(o, pc, items, rooms, pre, core0, road, seqN, A) {
           const q = bboxPts(bl), z = q.y0 > 2.2 ? half(half(half(/** @type {XY[]} */ (b.convexRing), 1, 0, q.x0), -1, 0, -q.x1), 0, -1, -q.y0) : [], xm = (q.x0 + q.x1) / 2, far = bboxPts(/** @type {XY[]} */ (b.convexRing)), both = q.x0 - far.x0 > 3 && far.x1 - q.x1 > 3;
           if (z.length) (both ? [half(z, -1, 0, -xm), half(z, 1, 0, xm)] : [z]).forEach((x) => addSlot(b.side, x, true));
         }
-      } else clip('difference', b.mp, [[core.ring]]).forEach((p) => addSlot(b.side, p[0].map(f.to)));
+      } else clip('difference', b.mp, [[core.ring]]).forEach((p) => addSlot(b.side, p[0].map(f.to), b.closed));
     }
     const spots = tps.flatMap((x) => (x ? [{ ...x, used: false }] : []));
     const back = behind.flatMap((z) => clip('difference', [[z]], [[core.ring]], ...rooms.filter((r) => r.kind === 'corridor').map((r) => /** @type {MP} */ ([[r.poly, ...(r.holes ?? [])]])))).filter((p) => p.length === 1 && multiArea([p]) >= 3);
@@ -353,8 +354,9 @@ function joinClosed(rooms, pre, nameFor, min) {
   const shut = own.filter((r) => !way.some((c) => [c.poly, ...(c.holes ?? [])].some((z) => r.door && Math.abs(depthIn(/** @type {XY[]} */ (z), [r.door[0], r.door[1]])) < 0.1)) && !way.some((c) => near(/** @type {XY[]} */ (r.poly), c) >= 0.9)), open = own.filter((r) => !shut.includes(r)), done = new Set();
   for (const r of shut) {
     if (r.kind === 'space') continue;
-    const n = open.map((x) => ({ x, v: near(/** @type {XY[]} */ (r.poly), x) })).filter((q) => q.v >= 1.2).map((q) => ({ ...q, v: q.v - (done.has(q.x) ? 50 : 0) - (q.x.kind === 'space' ? 20 : 0) })).sort((a, b) => b.v - a.v)[0], u = n ? clip('union', [[r.poly]], [[n.x.poly]]) : [];
-    if (u.length !== 1 || u[0].length !== 1) continue;
+    const n = open.map((x) => ({ x, v: near(/** @type {XY[]} */ (r.poly), x) })).filter((q) => q.v >= 1.2).map((q) => ({ ...q, v: q.v - (done.has(q.x) ? 50 : 0) - (q.x.kind === 'space' ? 20 : 0) })).sort((a, b) => b.v - a.v)[0], c0 = bboxPts(r.poly), k = 1 + 0.03 / Math.max(1, c0.x1 - c0.x0, c0.y1 - c0.y0), mx = (c0.x0 + c0.x1) / 2, my = (c0.y0 + c0.y1) / 2;
+    const u = n ? [r.poly, r.poly.map((p) => /** @type {XY} */ ([mx + k * (p[0] - mx), my + k * (p[1] - my)]))].map((p) => clip('union', [[p]], [[n.x.poly]])).find((z) => z.length === 1 && z[0].length === 1) : null; // a hair larger the second time: rounding can leave a gap on the shared wall
+    if (!n || !u) continue;
     const x = n.x; done.add(x); Object.assign(x, { poly: u[0][0], area: multiArea(u), daylight: x.daylight || r.daylight }); delete x.fr; delete x.x; rooms.splice(rooms.indexOf(r), 1);
     if (nameFor && x.daylight && x.kind === 'service' && x.area >= min) { x.kind = 'unit'; x.parts = []; }
     if (x.kind !== 'unit' || !nameFor) continue;
