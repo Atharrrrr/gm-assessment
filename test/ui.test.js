@@ -25,7 +25,6 @@ import { checkItem } from '../src/ui/views/options.js';
 import { num, sign } from '../src/ui/views/compare.js';
 import { demoPlot, createStore, toInputs } from '../src/state/store.js';
 import { snapRect } from '../src/scene/snap.js';
-import { stepsBack } from '../src/ui/format.js';
 import { checkText, toViewModel } from '../src/state/viewmodel.js';
 import { compute } from '../src/engine/index.js';
 import { startLive } from '../src/state/live.js';
@@ -149,12 +148,6 @@ test('snap: a crossing road pushes the plot back; no road gives null', () => {
   assert.equal(snapRect([[[-200, 0], [200, 0]], [[0, 10], [0, 100]]]).clear, false, 'a road that cannot be avoided is reported');
   assert.equal(snapRect([]), null);
   assert.equal(snapRect([[[500, 500], [600, 500]]]), null, 'a road over 100 m away is ignored');
-});
-
-test('options: "steps back" only when the floors above the ground have different plate sizes', () => {
-  assert.equal(stepsBack([{ short: 'G', per: 900 }, { short: '2–24', per: 700 }]), false);
-  assert.equal(stepsBack([{ short: 'G', per: 900 }, { short: 'T1', per: 800 }, { short: 'T2', per: 600 }]), true);
-  assert.equal(stepsBack([{ short: 'T1', per: 800 }, { short: 'T2', per: 800.5 }]), false);
 });
 
 test('viewmodel: check text is plain; the envelope has no FAR cap and the FAR line is separate', () => {

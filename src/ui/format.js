@@ -26,10 +26,3 @@ export function zoneFacts(r) {
 
 /** The supported zone (ย.8, ย.9 or ย.10) of a BMA zone code such as 'ย.9-19', or '' for any other zone. @param {string} code */
 export const supportedZone = (code) => { const d = zoneDef(code); return d?.status === 'supported' ? d.code : ''; }; // FEAT-23: from the zone table
-
-/** True when the floors above the ground floor have more than one plate size (more than 1 m² apart): the building steps back as it rises.
- * @param {{ short: string, per: number }[]} rows */
-export function stepsBack(rows) {
-  const per = rows.filter((r) => r.short !== 'G').map((r) => r.per);
-  return per.length > 1 && Math.max(...per) - Math.min(...per) > 1;
-}

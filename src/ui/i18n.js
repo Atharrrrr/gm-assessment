@@ -32,8 +32,6 @@ export async function initLang() { const l = stored(); await ensure(l); lang = l
 export const getLang = () => lang;
 export const locale = () => (lang === 'th' ? 'th-TH' : 'en-US'); // th-TH keeps Arabic digits
 export const has = (/** @type {string} */ k) => k in dict[lang];
-/** The Thai text of a key, when Thai is loaded (the English view shows the Thai official term too). */
-export const thText = (/** @type {string} */ k) => dict.th?.[k];
 
 /** @param {string} k @param {Record<string, string|number>} [v] */
 export function t(k, v) {

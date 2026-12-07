@@ -74,6 +74,9 @@ export function checkDesign(design, env, ctx) {
           });
         });
       });
+      if (e.regime === 'high') for (const f of design.floors) if (f.index < 0 && multiArea(f.plate) > 0) edgeDists(f.plate).forEach((dist, i) => { // MR33 art 4: below ground too
+        if (!worst.all || dist - P.sbHr < worst.all.m) worst.all = { m: dist - P.sbHr, dist, s: P.sbHr, where: `basement ${-f.index}, plot side ${i + 1}` };
+      });
       const row = (/** @type {string} */ id, /** @type {string} */ label, /** @type {any} */ w, /** @type {string} */ none) => {
         if (!w) return info(id, none);
         const pass = w.dist >= w.s - SB_TOL;

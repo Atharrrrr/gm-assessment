@@ -117,6 +117,23 @@ describe('FEAT-08 designs', () => {
     assert.ok(a.parkingProvided <= a.parkingRequired);
   });
 
+  it('basements: a tall building keeps 6 m below ground too, and the planted half of the open space has no basement under it', () => {
+    for (const o of [{}, { ring: rect(80, 100), rowM: 30 }, { ring: rect(60, 60).map(([x, y]) => [x + y * 0.3, y]), rowM: 16 }]) {
+      const c = base(o), ring = /** @type {any} */ (c.ring);
+      for (const type of ['condo', 'office', 'hotel']) for (const d of make(o, {}, type).designs) {
+        const A = multiArea([[ring]]);
+        for (const f of d.floors.filter((x) => x.index < 0)) {
+          const need = d.regime === 'high' ? 6 : 1;
+          for (const [x, y] of f.plate.flat(2)) ring.forEach(([ax, ay], i) => {
+            const [bx, by] = ring[(i + 1) % ring.length], off = Math.abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / Math.hypot(bx - ax, by - ay);
+            assert.ok(off >= need - 0.01, `${type} ${d.key} basement ${-f.index}: ${off} m from side ${i}`);
+          });
+          assert.ok(f.area <= A - 0.5 * d.openSpace + 0.01, `${type} ${d.key}: basement under the planted half`);
+        }
+      }
+    }
+  });
+
   it('five basement levels may fall short: reported, not hidden', () => {
     const a = get(make({ ring: rect(80, 100), rowM: 30 }), 'A');
     assert.ok(a.basementLevels <= 5);

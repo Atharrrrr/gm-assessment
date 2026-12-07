@@ -73,7 +73,6 @@ export function buildDesigns(env, ctx) {
     const side = (roads.length ? roads : idx).reduce((/** @type {number} */ b, /** @type {number} */ i) => (len(i) > len(b) ? i : b));
     const L = len(side) || 1, u = /** @type {[number, number]} */ ([(ring[(side + 1) % n][0] - ring[side][0]) / L, (ring[(side + 1) % n][1] - ring[side][1]) / L]);
 
-    const plotLevel = multiArea(erode([[ring]], 1));
     // Same rules and defaults as envelope.js, so the floors match its bands.
     const okH = (/** @type {unknown} */ v, /** @type {number} */ dflt) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : dflt);
     const f2f = okH(c.f2f, 3.0), groundF2f = okH(c.groundF2f, 4.5);
@@ -86,6 +85,11 @@ export function buildDesigns(env, ctx) {
     const useCap = !!capT, capOver = capT ? capT.over : Infinity;
 
     const memo = /** @type {Map<string, any>} */ (c.memo ?? new Map());
+    // A-8: the basement of a tall building keeps the 6 m setback (MR33 art 4: above and below ground), and no basement lies under the planted half of the open space.
+    const insets = /** @type {Map<number, { plate: MultiPoly, area: number }>} */ (new Map());
+    const under = (/** @type {number} */ m) => { let b = insets.get(m); if (!b) { const plate = /** @type {MultiPoly} */ (erode([[ring]], m)); b = { plate, area: multiArea(plate) }; insets.set(m, b); } return b; };
+    const around = idx.reduce((/** @type {number} */ a, /** @type {number} */ i) => a + len(i), 0); // 1 m more inset takes away at most 1 m × the perimeter
+    const basementIn = (/** @type {boolean} */ high, /** @type {number} */ most) => { let m = high ? P.sbHr : 1; while (under(m).area > most) m += Math.max(1, Math.floor((under(m).area - most) / around)); return under(m); };
     const goals = c.goals ?? {}, podium = type === 'mixed' ? Math.max(1, Math.round(goals.podium ?? 1)) : 1, sizes = { ...SIZE, room: ROOM, ...(c.sizes ?? {}) };
     /** @param {'A'|'B'|'C'} key @param {string} name @param {NonNullable<ReturnType<typeof terraced>>} r */
     const finish = (key, name, r, /** @type {Envelope} */ e, /** @type {boolean} */ fellBack, /** @type {boolean} */ capped, /** @type {boolean} */ slim, /** @type {import('../p3').DesignLayout|null} */ lay = null, better = false) => {
@@ -104,12 +108,12 @@ export function buildDesigns(env, ctx) {
       } else if (type === 'hotel') units = rooms = Math.floor(net / ROOM);
       const required = parking({ type, gfa, heightM: top, rooms, units: real ? homesIn(real) : [
         { count: counts.studio, areaM2: SIZE.studio }, { count: counts.one, areaM2: SIZE.one }, { count: counts.two, areaM2: SIZE.two }] }).required;
-      const perLevel = Math.floor(plotLevel / CAR);
+      const t = r.cover, open = A - t, { plate: bPlate, area: bArea } = basementIn(e.regime === 'high', A - 0.5 * open);
+      const perLevel = Math.floor(bArea / CAR);
       const levels = basement && required > 0 && perLevel > 0 ? Math.min(MAX_LEVELS, Math.ceil(required / perLevel)) : 0;
-      const bPlate = /** @type {MultiPoly} */ (erode([[ring]], 1));
       const floors = [...r.floors.map((f) => ({ ...f, use: /** @type {'lobby'|'residential'|'office'|'hotel'|'retail'} */ (type === 'mixed' && f.index < podium ? 'retail' : f.index === 0 ? (type === 'retail' ? 'retail' : 'lobby') : USE[type]), inFar: true })),
-        ...Array.from({ length: levels }, (_, i) => ({ index: -(i + 1), z0: -(i + 1) * f2f, z1: -i * f2f, plate: bPlate, area: plotLevel, use: /** @type {'basement'} */ ('basement'), inFar: false }))];
-      const t = r.cover, open = A - t, req = Math.max(0, required);
+        ...Array.from({ length: levels }, (_, i) => ({ index: -(i + 1), z0: -(i + 1) * f2f, z1: -i * f2f, plate: bPlate, area: bArea, use: /** @type {'basement'} */ ('basement'), inFar: false }))];
+      const req = Math.max(0, required);
       /** @type {{code:string,text:string,v?:Record<string,number|string>}[]} */
       const notes = [
         lay ? { code: 'COUNTED', text: 'Homes, rooms, shops and offices are counted from the floor plans drawn here.' } : { code: 'NET_TO_GROSS', text: 'Net sellable area is 75% of the floor area above the ground floor.' },

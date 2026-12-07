@@ -8,18 +8,6 @@ export const AREA = /** @type {Record<string, number>} */ ({ studio: 28, one: 38
 /** A: smallest width of a unit along the façade (m). */
 export const MIN_W = /** @type {Record<string, number>} */ ({ studio: 3.1, one: 3.9, two: 5.8, suite: 5, room: 3.2, ksuite: 5, shop: 4 });
 
-/** Unit types, mixed in the ratio of the unit mix (largest deficit first). @param {string} type @param {Record<string, number>} mix @param {number} n */
-export function seqOf(type, mix, n) {
-  if (type !== 'condo' && type !== 'mixed') return Array(n).fill(type === 'office' ? 'suite' : type === 'retail' ? 'shop' : 'room');
-  const out = [], cnt = /** @type {Record<string, number>} */ ({ studio: 0, one: 0, two: 0 }), m = /** @type {Record<string, number>} */ (mix || {});
-  if (!(m.studio > 0 || m.one > 0 || m.two > 0)) return Array(n).fill('one'); // all-zero mix
-  for (let i = 0; i < n; i++) {
-    const k = Object.keys(cnt).sort((a, b) => ((m[b] || 0) * (i + 1) / 100 - cnt[b]) - ((m[a] || 0) * (i + 1) / 100 - cnt[a]))[0];
-    cnt[k]++; out.push(k);
-  }
-  return out;
-}
-
 /** Inside of one unit, in the side frame (x along the façade, y from the façade to the corridor). Wet rooms and the door sit on the corridor side; living and sleeping rooms sit on the façade.
  * @param {XY[]} poly @param {string} ref @param {boolean} [flip] mirror it, so wet rooms of neighbours stand back to back @returns {{ k: string, poly: XY[] }[]} */
 export function interior(poly, ref, flip = false) {

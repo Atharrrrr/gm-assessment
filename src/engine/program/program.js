@@ -99,9 +99,6 @@ export function validate(program, { floors }) {
   return out;
 }
 
-/** The spaces that sit on one floor (0 = ground). @param {Program} program @param {number} floor */
-export const spacesOnFloor = (program, floor) => program.spaces.filter((s) => s.floors.mode === 'all' || s.floors.list.includes(floor));
-
 /** Floor name shown to people: index 0 is "G", index n is n+1 (the same as the plan floor bar). @param {number} i */
 export const floorLabel = (i) => (i === 0 ? 'G' : String(i + 1));
 /** "G, 3-5" -> [0,2,3,4] (indexes). Accepts G, g, ground, ชั้นล่าง and 1 for the ground floor; 2 and up are the floor numbers. Null when the text is not a floor list. @param {string} str */

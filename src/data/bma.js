@@ -18,7 +18,6 @@ export const LAYERS = Object.freeze({
   buildings: `${BASE}/3`,     // building footprints with storeys
   roadEdges: `${BASE}/4`,     // carriageway / shoulder edge lines
   roadCentrelines: `${BASE}/6`,
-  railLines: `${BASE}/10`,    // mass-transit lines
   roadAreas: `${BASE}/15`,    // carriageway polygons
 });
 
@@ -52,12 +51,6 @@ export function zoneAt(/** @type {[number, number]} */ lngLat, opts = {}) {
     { source: `${SRC}:zone`, ttlMs: 24 * 3600e3, ...opts }).then((r) => mapProps(r, zoneProps));
 }
 
-export function zonesInBBox(bbox, opts = {}) {
-  const e = checkBBox(bbox); if (e) return inputError(e);
-  return queryLayer(LAYERS.zone, { bbox, outFields: ['LUP_ZONE', 'LUP_SUBZON', 'LUP_FAR', 'LUP_OSR', 'LUP_COLOUR', 'LUP_DEST'] },
-    { source: `${SRC}:zone`, ttlMs: 24 * 3600e3, ...opts }).then((r) => mapProps(r, zoneProps));
-}
-
 export function stations(bbox, opts = {}) {
   const e = checkBBox(bbox, 5000); if (e) return inputError(e);
   return queryLayer(LAYERS.stations, { bbox, outFields: ['MS_NAME', 'MS_ROUTE', 'MS_COLOUR', 'MS_OWNER', 'UPDATE_YEAR'] },
@@ -65,12 +58,6 @@ export function stations(bbox, opts = {}) {
     name: p.MS_NAME?.trim() || null, line: p.MS_ROUTE?.trim() || null, colour: p.MS_COLOUR?.trim() || null,
     surveyYearBE: p.UPDATE_YEAR ?? null, quality: Q.OFFICIAL, source: 'bma',
   })));
-}
-
-export function railLines(bbox, opts = {}) {
-  const e = checkBBox(bbox, 5000); if (e) return inputError(e);
-  return queryLayer(LAYERS.railLines, { bbox }, { source: `${SRC}:rail`, ttlMs: 24 * 3600e3, ...opts })
-    .then((r) => mapProps(r, (p) => ({ ...p, quality: Q.OFFICIAL })));
 }
 
 const FUNC = { P: 'principal', M: 'main', C: 'collector', L: 'local' };

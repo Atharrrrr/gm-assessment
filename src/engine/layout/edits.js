@@ -7,8 +7,6 @@ import { xAtArea } from './geom.js';
 import { interior, AREA } from './units.js';
 import { scoreOf } from './floor.js';
 
-/** A: corridor width the layout draws (m). */
-export const CORR_M = 1.8;
 /** @typedef {[number, number]} XY */
 /** @typedef {import('../p3.d.ts').Room} Room */
 /** @typedef {import('../p3.d.ts').Edit} Edit */

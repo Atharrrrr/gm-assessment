@@ -5,7 +5,7 @@ import { t } from '../ui/i18n.js';
 import { makeProjection } from '../engine/geo/project.js';
 
 /** @typedef {import('../engine/types').LngLat} LngLat */
-const EMPTY = /** @type {const} */ ({ type: 'FeatureCollection', features: [] });
+const EMPTY = /** @type {any} */ ({ type: 'FeatureCollection', features: [] });
 const fc = (/** @type {any[]} */ features) => ({ type: /** @type {const} */ ('FeatureCollection'), features });
 
 /** A closed GeoJSON ring from a local ring (metres). @param {[number, number][]} ring @param {LngLat} origin */

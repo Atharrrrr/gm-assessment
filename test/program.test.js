@@ -3,7 +3,7 @@ import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { CATALOGUE, TYPES } from '../src/engine/program/catalog.js';
-import { defaultProgram, validate, normalise, addCustom, encode, decode, spacesOnFloor, parseFloors, formatFloors, switchType, buildSpace, MAX_SPACES } from '../src/engine/program/program.js';
+import { defaultProgram, validate, normalise, addCustom, encode, decode, parseFloors, formatFloors, switchType, buildSpace, MAX_SPACES } from '../src/engine/program/program.js';
 import en from '../src/ui/lang/feat/f28.en.js';
 import th from '../src/ui/lang/feat/f28.th.js';
 
@@ -66,14 +66,6 @@ describe('FEAT-28 program', () => {
   test('switchType keeps custom spaces and drops dead adjacency', () => {
     const p = switchType(addCustom(defaultProgram('condo'), { name: 'Mine', adjacent: ['gym'] }), 'office');
     assert.equal(p.type, 'office'); assert.ok(p.spaces.some((s) => s.custom && s.name === 'Mine')); assert.deepEqual(errs(p), []);
-  });
-  test('spacesOnFloor one / some / all', () => {
-    const p = normalise({ type: 'office', spaces: [
-      { ...buildSpace(CATALOGUE.office[0]), id: 'a', floors: { mode: 'one', list: [0] } },
-      { ...buildSpace(CATALOGUE.office[0]), id: 'b', floors: { mode: 'some', list: [1, 3, 4] } },
-      { ...buildSpace(CATALOGUE.office[0]), id: 'c', floors: { mode: 'all', list: [] } }] });
-    const at = (f) => spacesOnFloor(p, f).map((s) => s.id).join('');
-    assert.equal(at(0), 'ac'); assert.equal(at(1), 'bc'); assert.equal(at(2), 'c'); assert.equal(at(4), 'bc');
   });
   test('floor list text (G = index 0, n = index n-1)', () => {
     assert.deepEqual(parseFloors('G, 3-5'), [0, 2, 3, 4]); assert.deepEqual(parseFloors('ground 2–3;7'), [0, 1, 2, 6]);

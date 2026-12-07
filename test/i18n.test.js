@@ -33,6 +33,12 @@ test('FEAT-12: every note code and floor-table row renders without an open place
   assert.match(rowLabel({ label: 'x', from: 1, to: 23, count: 23, use: 'residential' }), /^ชั้น 2–24/);
 });
 
+test('a plot outside Bangkok is refused with a clear text in both languages', async () => {
+  const i = toInputs({ ...createStore().get(), plot: demoPlot() }), far = compute({ ...i, plot: i.plot.map(([x, y]) => [x - 174, y + 27]) });
+  assert.equal(far.ok, false);
+  for (const l of ['en', 'th']) { await setLang(l); assert.match(engineText(far.error), l === 'en' ? /outside Bangkok, and/ : /นอกกรุงเทพ/); }
+});
+
 test('FEAT-12: an unknown note code and an unknown row use fall back to the English text', async () => {
   await setLang('th');
   assert.equal(noteText({ code: 'NEW_CODE', text: 'English text' }), 'English text');

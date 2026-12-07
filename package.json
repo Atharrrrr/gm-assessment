@@ -1,14 +1,15 @@
 {
-  "name": "gm-app",
+  "name": "dina",
   "private": true,
   "version": "0.1.0",
-  "description": "Bangkok buildable-envelope tool (production scaffold)",
+  "description": "DINA: what you can build on a plot in Bangkok, in 3D",
   "type": "module",
   "scripts": {
     "vendor": "sh scripts/vendor.sh",
-    "typecheck": "node_modules/@typescript/typescript-linux-x64/lib/tsc -p tsconfig.json",
+    "dev": "node node_modules/vite/bin/vite.js",
+    "typecheck": "node node_modules/typescript/bin/tsc -p tsconfig.json",
     "build": "node node_modules/vite/bin/vite.js build",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/!(perf).test.js\" && node --test test/perf.test.js"
   },
   "dependencies": {
     "maplibre-gl": "6.21.0",
@@ -22,5 +23,6 @@
     "vite": "8.4.1",
     "typescript": "7.0.2"
   },
+  "overrides": { "splaytree": "3.1.2", "robust-predicates": "3.0.2" },
   "engines": { "node": ">=22.12" }
 }

@@ -40,6 +40,8 @@ export function compute(inputs) {
     const kinds = (Array.isArray(plot) ? plot : []).map((_, i) => (edges[i]?.kind === 'road' ? `road:${edges[i].roadId ?? ''}` : 'neighbour'));
     const v = validatePlot(plot, kinds);
     if (!v.ok) return { ok: false, error: v.message, inputsHash };
+    const [lon, lat] = v.origin; // a box round the Bangkok province: the rules hold nowhere else
+    if (lon < 100.32 || lon > 100.95 || lat < 13.48 || lat > 13.96) return { ok: false, error: 'The plot is outside Bangkok. These rules apply in Bangkok only.', inputsHash };
     lap('validate');
 
     // Local edge i runs from ring[i] to ring[i+1]; edgeSrc[i] is the input edge it came from.
@@ -90,8 +92,8 @@ export function compute(inputs) {
     const own = inputs.program && inputs.program.type === type ? normalise(inputs.program) : null;
     const want = GOALS[type].target && Number.isFinite(intent.target) ? +/** @type {number} */ (intent.target) : 0;
     const memo = new Map(), cache = new Map();
-    const plan = (/** @type {import('./p3').Program} */ program) => buildDesigns(env, { ...ctx, memo, layout: (/** @type {'A'|'B'|'C'} */ key, /** @type {{ plate: import('./types').MultiPoly }[]} */ floors) =>
-      layoutDesign({ design: key, plates: floors, type, program: onFloors(program, floors.length).program, mix: intent.unitMix, sizes, podium: goals.podium, roadDir, f2f: a?.f2f, edits: inputs.edits?.[key], cache }) });
+    const plan = (/** @type {import('./p3').Program} */ program) => { const b = buildDesigns(env, { ...ctx, memo, layout: (/** @type {'A'|'B'|'C'} */ key, /** @type {{ plate: import('./types').MultiPoly }[]} */ floors) =>
+      layoutDesign({ design: key, plates: floors, type, program: onFloors(program, floors.length).program, mix: intent.unitMix, sizes, podium: goals.podium, roadDir, f2f: a?.f2f, edits: inputs.edits?.[key], cache }) }); return { ...b, designs: checkAll(b.designs, env, ctx) }; };
     let program = own ?? typicalProgram(type, intent.targetFloors ?? 24, 0.45 * multiArea((env.low.slices[0] ?? env.high.slices[0])?.plate ?? []));
     let built = plan(program), best = pickBest(built.designs, want);
     if (!own && best) { // the typical list is ours, so what does not fit is made smaller, then left out
@@ -103,9 +105,7 @@ export function compute(inputs) {
       }
     }
     lap('designs');
-    const designs = checkAll(built.designs, env, ctx);
-    best = pickBest(designs, want);
-    lap('checks');
+    const designs = built.designs;
     const fitCtx = { type, area: v.area, env, designs, best, program, own: !!own, intent, goals, zone: zoneDef(zone.code), rowM, sizes };
     const found = findings(fitCtx), fits = typeFit(fitCtx);
     lap('findings');

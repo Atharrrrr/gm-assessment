@@ -11,7 +11,7 @@ import { t } from '../ui/i18n.js';
 export const MIN_ZOOM = 12;
 const KEY = 'dina.zonemap', SRC = 'dina-zones', LSRC = 'dina-zone-labels';
 const LAYERS = ['dina-zone-fill', 'dina-zone-line', 'dina-zone-hover', 'dina-zone-sel-halo', 'dina-zone-sel', 'dina-zone-label', 'dina-zone-label-sel'];
-const EMPTY = /** @type {const} */ ({ type: 'FeatureCollection', features: [] });
+const EMPTY = /** @type {any} */ ({ type: 'FeatureCollection', features: [] });
 const SUBLABEL = ['case', ['==', ['get', 'sub'], ''], ['get', 'zone'], ['get', 'sub']];
 const NONE = ['==', ['get', 'zone'], '\u0000'];
 

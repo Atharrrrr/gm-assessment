@@ -9,32 +9,7 @@
 
 /** @type {Map<string, { t: number, data: any }>} */
 const memory = new Map();
-/** @type {Storage | null} */
-let storage = null;
-const PREFIX = 'gmi:v1:';
-
-/** Use sessionStorage (browser) as a second cache level. Pass null to disable. */
-export function configureCache(/** @type {Storage|null} */ s) { storage = s; }
 export function clearCache() { memory.clear(); }
-
-function readCache(key) {
-  const hit = memory.get(key);
-  if (hit || !storage) return hit;
-  try {
-    const raw = storage.getItem(PREFIX + key);
-    if (!raw) return undefined;
-    const entry = JSON.parse(raw);
-    memory.set(key, entry);
-    return entry;
-  } catch { return undefined; }
-}
-
-function writeCache(key, data) {
-  const entry = { t: Date.now(), data };
-  memory.set(key, entry);
-  // shortcut: storage quota errors are ignored (memory copy still works); add LRU eviction if caches grow past a few MB
-  try { storage?.setItem(PREFIX + key, JSON.stringify(entry)); } catch { /* quota or privacy mode */ }
-}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isRetryable = (e) => e.kind === 'timeout' || e.kind === 'network' || (e.kind === 'http' && (e.status === 429 || (e.status ?? 0) >= 500));
@@ -60,7 +35,7 @@ export async function fetchJson(url, opts) {
     ({ source, url, fetchedAt, ms: Date.now() - t0, cached, stale, attempts });
   const emit = (s) => onStatus?.(s, { source, url });
 
-  const hit = readCache(key);
+  const hit = memory.get(key);
   if (hit && Date.now() - hit.t < ttlMs) {
     emit('cached');
     return { ok: true, data: hit.data, meta: meta(true, false, 0, new Date(hit.t).toISOString()) };
@@ -84,7 +59,7 @@ export async function fetchJson(url, opts) {
         if (json !== undefined) {
           const msg = check?.(json);
           if (!msg) {
-            writeCache(key, json);
+            memory.set(key, { t: Date.now(), data: json });
             emit('ready');
             return { ok: true, data: json, meta: meta(false, false, attempts + 1) };
           }

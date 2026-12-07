@@ -56,17 +56,3 @@ export function pole(p) {
   }
   return best;
 }
-
-/** Douglas-Peucker for a closed ring: drops vertices within tol metres of the line between kept ones. FEAT-20: keeps the erosion fast on round plates.
- * @param {XY[]} p @param {number} tol @returns {XY[]} */
-export function simplify(p, tol) {
-  if (p.length < 8) return p;
-  const h = p.length >> 1, keep = new Set([0, h]);
-  const rec = (/** @type {number} */ i, /** @type {number} */ j) => {
-    let m = -1, md = tol;
-    for (let k = i + 1; k < j; k++) { const d = segDist(p[k], p[i], p[j]); if (d > md) { md = d; m = k; } }
-    if (m >= 0) { keep.add(m); rec(i, m); rec(m, j); }
-  };
-  rec(0, h); const q = [...p, p[0]]; p = q; rec(h, p.length - 1);
-  return p.slice(0, -1).filter((_, i) => keep.has(i));
-}

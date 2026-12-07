@@ -1,6 +1,6 @@
 // @ts-check
 // FEAT-33: the building core (lifts, stairs, shafts): its size, its place on the plate, and its inner parts. Sizes are design practice (A), not law.
-import { box, deepest, depthIn, sidesOf, frameOf, ringA } from './plate.js';
+import { box, deepest, depthIn, sidesOf, frameOf } from './plate.js';
 
 /** @typedef {[number, number]} XY */
 /** @typedef {{ ring: XY[], c: XY, u: XY, w: number, h: number, depth: number, central: boolean, lifts: number, stairs: number }} Core */
@@ -56,4 +56,3 @@ export function coreParts(k) {
 }
 /** @param {XY} c @param {XY} u @param {number} w @param {number} h @param {number} depth @param {boolean} central @param {{ lifts: number, stairs: number }} n @returns {Core} */
 export const makeCore = (c, u, w, h, depth, central, n) => ({ ring: box(c, u, w, h), c, u, w, h, depth, central, lifts: n.lifts, stairs: n.stairs });
-export const coreArea = (/** @type {Core} */ k) => ringA(k.ring);

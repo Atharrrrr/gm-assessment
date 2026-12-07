@@ -49,16 +49,3 @@ export function inRing(/** @type {number[]} */ p, /** @type {number[][]} */ ring
   }
   return inside;
 }
-
-/** Distance in metres from a point to a polyline (lon/lat), via a local projection. */
-export function distanceToLine(/** @type {LngLat} */ p, /** @type {LngLat[]} */ line) {
-  const { toXY } = localProjector(p);
-  let best = Infinity;
-  for (let i = 1; i < line.length; i++) {
-    const [ax, ay] = toXY(line[i - 1]), [bx, by] = toXY(line[i]);
-    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
-    const t = L ? Math.max(0, Math.min(1, (-ax * dx - ay * dy) / L)) : 0;
-    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
-  }
-  return best;
-}

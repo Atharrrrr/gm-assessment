@@ -107,7 +107,7 @@ const REASONS = [
   [/The plot needs at least 3 corners\./, 'ev.corners3', []], [/The plot needs at least 3 corners after cleaning\./, 'ev.corners3', []],
   [/The plot has more than 500 corners\. Simplify the outline\./, 'ev.corners', []], [/The plot has more than 60 corners\. Simplify the outline\./, 'ev.corners', []],
   [/One corner has a coordinate that is not a valid longitude and latitude\./, 'ev.coord', []], [/The plot outline crosses itself\./, 'ev.cross', []],
-  [/The plot is smaller than 100 square metres\./, 'ev.small', []], [/The plot is larger than 50,000 square metres\./, 'ev.large', []],
+  [/The plot is smaller than 100 square metres\./, 'ev.small', []], [/The plot is larger than 50,000 square metres\./, 'ev.large', []], [/The plot is outside Bangkok\. These rules apply in Bangkok only\./, 'ev.outside', []],
   [/unsupported inputs version/, 'ev.version', []], [/The plot could not be worked out\. Check the outline and try again\./, 'ev.crash', []],
   [/The road width is unknown\./, 'ev.road.unk', []], [/The road is ([\d.]+) m wide\. A tall or very large building needs a road at least (\d+) m wide\./, 'ev.road.narrow', ['w', 'min']],
   [/The plot side on the road is unknown\./, 'ev.front.unk', []], [/The plot side on the road is ([\d.]+) m\. It must be at least (\d+) m\./, 'ev.front.short', ['w', 'min']],
