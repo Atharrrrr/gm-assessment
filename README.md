@@ -2,7 +2,8 @@
 
 Draw a plot on the map and pick a building type. DINA shows the rules that apply, the 3D space the rules leave, and building designs that fit, each with a pass/fail checklist. English and Thai.
 
-**Live:** https://gm-assessment.pages.dev (no sign-in)
+**Live:** https://gm-assessment.pages.dev (no sign-in)  
+**How it works, in pictures:** https://gm-assessment.pages.dev/docs/
 
 ## Try it in two minutes
 1. Open the live link and choose **Explore a sample**. The tour has six stops.
