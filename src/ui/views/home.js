@@ -57,6 +57,9 @@ function hero() {
   return s('svg', { class: 'hero-svg', viewBox: `0 0 ${FLOW * CELL - 10} 148`, role: 'img', 'aria-label': t('home.flow.aria') }, cells, arrows);
 }
 
+/** FEAT-38: the link to the project documents, which the host serves at /docs/. @param {string} cls */
+export const docsLink = (cls) => h('a', { class: cls, href: '/docs/', target: '_blank', rel: 'noopener' }, h('b', {}, t('docs.t')), h('span', {}, t('docs.d')));
+
 /** Show the home page in `container`. Returns a cleanup function.
  * @param {HTMLElement} container @param {{ onSample(): void, onStart(): void }} opts */
 export function mountHome(container, opts) {
@@ -98,7 +101,7 @@ export function mountHome(container, opts) {
       h('section', { class: 'home-hero' }, h('p', { class: 'eyebrow' }, t('home.eyebrow')), h('h1', { tabindex: -1 }, t('home.title')), h('p', { class: 'lead' }, t('home.sub')),
         h('div', { class: 'home-act' }, act('home.sample', opts.onSample, true), act('home.start', opts.onStart, false)),
         hero(), h('ol', { class: 'flow' }, [1, 2, 3, 4, 5].map((i) => h('li', {}, h('b', {}, t(`home.flow.${i}.t`)), h('span', {}, t(`home.flow.${i}.d`)))))),
-      h('section', { class: 'home-side' }, form, h('p', { class: 'hint' }, t('home.note'))))));
+      h('section', { class: 'home-side' }, docsLink('home-docs'), form, h('p', { class: 'hint' }, t('home.note'))))));
   }
   render();
   onLang(() => { if (alive && container.isConnected) render(); }); // no way to unsubscribe: the flag stops stale calls

@@ -44,4 +44,6 @@ export default {
   'tour.6.t': 'See it in 3D',
   'tour.6.d': 'Turn the building around to see it as a neighbour would. You can now close the tour and try your own plot.',
   'btn.home': 'Home',
+  'docs.t': 'Behind DINA: the project documents',
+  'docs.d': 'The requirements, the architecture, the research and the pitch, in pictures.',
 };

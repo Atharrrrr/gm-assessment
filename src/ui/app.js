@@ -144,7 +144,8 @@ export async function startApp({ store: S, map, mapEl, statusEl, plotFromHash })
     if (had) { const [n, v] = had.split('|'); /** @type {HTMLElement|null} */ (dlgSet.querySelector(`input[name="${n}"][value="${v}"]`))?.focus(); }
   }
   function fillHelp() {
-    dlgHelp.replaceChildren(h('h2', { id: 'dlg-help-t', tabindex: -1 }, t('help.title')), h('p', { class: 'tagline' }, t('app.tag')), h('p', {}, t('help.intro')),
+    dlgHelp.replaceChildren(h('h2', { id: 'dlg-help-t', tabindex: -1 }, t('help.title')), h('p', { class: 'tagline' }, t('app.tag')), h('p', {}, t('help.intro')), h('p', {}, h('a', { href: '/docs/', target: '_blank', rel: 'noopener' }, t('docs.t'))), // FEAT-38
+     
       h('h3', { class: 'sub' }, t('help.how')), h('ol', { class: 'howto' }, IDS.map((_, i) => h('li', {}, h('b', {}, t(`step.${i + 1}.name`)), ' ', t(`step.${i + 1}.what`)))),
       h('h3', { class: 'sub' }, t('help.tips')), h('ul', {}, [1, 2, 3, 4].map((i) => h('li', {}, t('help.tip.' + i)))),
       h('h3', { class: 'sub' }, t('help.data')), h('ul', {}, [1, 2, 3, 4].map((i) => h('li', {}, t('help.data.' + i)))),

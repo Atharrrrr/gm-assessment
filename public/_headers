@@ -7,3 +7,7 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 /rules/*
   Access-Control-Allow-Origin: *
+# FEAT-38: the project documents are single files with their own CSS and JS inside, so each one carries its own policy in a meta tag.
+/docs/*
+  ! Content-Security-Policy
+  X-Frame-Options: DENY

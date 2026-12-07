@@ -25,6 +25,10 @@
 .flow li span{color:var(--muted);font-size:var(--fs-sm)}
 .home-side{display:grid;gap:var(--s-3);align-content:start}
 .home-form{display:grid;gap:var(--s-3);padding:var(--s-4);border:1px solid var(--border);border-radius:var(--r-lg);background:var(--surface)}
+.home-docs{display:grid;gap:2px;padding:var(--s-3) var(--s-4);border:1px solid var(--accent-line);border-radius:var(--r-lg);background:var(--accent-soft);color:var(--text);text-decoration:none}
+.home-docs b::after{content:' ↗'}
+.home-docs:hover b{text-decoration:underline}
+.home-docs span{color:var(--muted);font-size:var(--fs-sm)}
 .f-title{font-size:var(--fs-lg);margin:0}
 .f-row{display:grid;gap:4px}
 .f-row label{font-weight:600;font-size:var(--fs-sm)}
