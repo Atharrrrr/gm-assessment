@@ -54,6 +54,19 @@ export function squareUp(mp) {
   return ok(viaOpen) ? viaOpen : o;
 }
 
+/** Pull the straight walls in where they cut across an inside corner of the legal area. Corners that two parts of that area share are not
+ * on its edge (the flat and the sloped part meet there). @param {MultiPoly} mp @param {MultiPoly} legal @returns {MultiPoly} */
+export function keepInside(mp, legal) {
+  const depth = (/** @type {MultiPoly[number]} */ p, /** @type {number[]} */ v) => depthIn(/** @type {XY[]} */ (p[0]), /** @type {XY} */ (v));
+  const edge = legal.flatMap((l) => l[0].filter((v) => !legal.some((o) => o !== l && depth(o, v) > -0.002)));
+  const d = Math.max(0, ...mp.flatMap((p) => edge.map((v) => depth(p, v))));
+  if (d <= 0.0009 || d > 3) return mp; // shortcut: over 3 m is a spike that clipping left in the legal area. The checker still measures every wall.
+  return clip('intersection', mp, mp.map((p) => { // every wall moves d inward; the corners stay sharp
+    const q = sidesOf(/** @type {XY[]} */ (p[0]));
+    return [q.map((e, j) => { const o = q[(j + q.length - 1) % q.length].n, k = d / (1 + o[0] * e.n[0] + o[1] * e.n[1]); return /** @type {XY} */ ([e.a[0] + k * (o[0] + e.n[0]), e.a[1] + k * (o[1] + e.n[1])]); })];
+  }));
+}
+
 /** A plate with an open court at the back (a U), so no room is far from daylight. null when the plate is not deep enough.
  * @param {MultiPoly} mp one convex plate @param {number} wing depth of the wings (m) @param {XY} back direction away from the road @returns {MultiPoly|null} */
 export function court(mp, wing, back) {

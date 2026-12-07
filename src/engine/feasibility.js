@@ -27,7 +27,7 @@ const r5 = (/** @type {number} */ x) => Math.floor(x / 5) * 5;
  * Twin towers need two lobbies and two sets of lifts, so they must be clearly better. @param {Design[]} designs @param {number} [target] @returns {Design|null} */
 export function pickBest(designs, target = 0) {
   const size = (/** @type {Design} */ d, /** @type {import('./p3.d.ts').LayoutTotals} */ t) => (target > 0 ? Math.min(1, d.units / target) * t.efficiency : t.usableM2);
-  const val = (/** @type {Design} */ d) => (d.key === 'C' ? 0.9 : 1) * (d.layout ? size(d, d.layout.totals) * (0.75 + 0.25 * d.layout.totals.daylitPct / 100) : d.gfa) * (d.checks.some((c) => c.pass === false) ? 0.3 : 1);
+  const val = (/** @type {Design} */ d) => (d.key === 'C' ? 0.9 : 1) * (d.layout ? size(d, d.layout.totals) * (0.75 + 0.25 * d.layout.totals.daylitPct / 100) : d.gfa) * (d.checks.some((c) => c.pass === false) ? 0.001 : 1);
   return designs.reduce((/** @type {Design|null} */ b, d) => (!b || val(d) > val(b) * 1.02 ? d : b), null);
 }
 

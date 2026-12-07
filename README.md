@@ -16,7 +16,7 @@ Node 24.
 ```sh
 npm ci
 npm run dev        # local server
-npm test           # 644 tests
+npm test           # 648 tests
 npm run typecheck
 npm run build      # static site in dist/
 ```

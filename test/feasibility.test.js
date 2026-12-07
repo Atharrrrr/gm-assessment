@@ -92,6 +92,13 @@ describe('FEAT-32 footprint follows the plot', () => {
       assert.ok(d.layout.totals.efficiency > 0.5, `${name} ${d.layout.totals.efficiency}`);
     }
   });
+  it('a plot with an inside corner beside the road keeps the legal gap', () => { // a wall once cut across that corner, 1 m into the 3 m gap
+    const m = [[18.11, -11.62], [13.55, -2.4], [15.43, 4.88], [5.41, 7.61], [-0.94, 16.31], [-10.59, 16.77], [-15.72, 11.03], [-17.2, 3.76], [-14.06, -4.25], [-7.12, -10.87], [1.67, -14.85], [11.46, -16.38]];
+    const r = compute({ version: 1, plot: m.map(([x, y]) => [LON0 + x / KX, LAT0 + y / KY]), edges: m.map((_, i) => ({ kind: i ? 'neighbour' : 'road', roadId: 'r0' })), roads: [{ id: 'r0', rowM: 16, continuousToWideRoad: true }], zone: 'พ.3', buildingType: 'office', bonus: {}, assumptions: {}, intent: {} });
+    const a = r.designs.find((d) => d.key === 'A');
+    assert.deepEqual(a.checks.filter((c) => c.pass === false).map((c) => c.ruleId), []);
+    assert.deepEqual(a.floors.filter((f) => f.index === 0 && f.plate.some((p) => p[0].length > 14)).length, 0, 'walls stay straight');
+  });
   it('squareUp keeps the shape inside and cuts needle corners', () => {
     const P = [[[[0, 0], [50, 0], [4, 12]]]], s = squareUp(P); assert.ok(multiArea(clip('difference', s, P)) < 0.5); assert.ok(multiArea(s) > 0.4 * multiArea(P));
   });

@@ -5,7 +5,7 @@ import { erode } from '../geo/capsule.js';
 import { multiArea } from '../geo/polygon.js';
 import { MAX_FLOORS, stack } from './plates.js';
 import { bbox, outline, shrinkTo, fireLane, openTest } from './shared.js';
-import { squareUp } from './shape.js';
+import { keepInside, squareUp } from './shape.js';
 
 /** @typedef {import('../types').MultiPoly} MultiPoly @typedef {import('../types').Envelope} Envelope */
 const MIN_TOP = 150, MIN_FOOT = Math.PI * 9;
@@ -38,8 +38,8 @@ function floorsFor(env, st, F, cap, open) {
       if (a < MIN_TOP) break;
     }
     if (open) { // trim first (fast), then open: the area only gets smaller
-      const id = JSON.stringify(plate);
-      if (!opened.has(id)) opened.set(id, squareUp(plate));
+      const id = key + JSON.stringify(plate);
+      if (!opened.has(id)) opened.set(id, keepInside(squareUp(plate), mp));
       plate = /** @type {MultiPoly} */ (opened.get(id));
       a = multiArea(plate);
       if (a < 1) break;

@@ -83,7 +83,7 @@ export function highRiseGate(c) {
   if (!ok(rowM)) reasons.push('The road width is unknown.');
   else if (rowM < P.rowHr) reasons.push(`The road is ${rowM} m wide. A tall or very large building needs a road at least ${P.rowHr} m wide.`);
   if (!ok(frontageM)) reasons.push('The plot side on the road is unknown.');
-  else if (frontageM < P.frontMin) reasons.push(`The plot side on the road is ${frontageM} m. It must be at least ${P.frontMin} m.`);
+  else if (frontageM < P.frontMin) reasons.push(`The plot side on the road is ${Math.floor(frontageM * 10) / 10} m. It must be at least ${P.frontMin} m.`);
   const big = ok(gfa) && gfa > P.gfaXl;
   if (continuous !== true) reasons.push(big
     ? `The road must be continuous to another public road with ROW ≥ ${P.rowXl} m.`
